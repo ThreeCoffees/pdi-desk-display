@@ -47,12 +47,6 @@ async fn main(spawner: Spawner) -> ! {
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     esp_rtos::start(timg0.timer0, peripherals.FROM_CPU_INTR0);
 
-    GuiController::new()
-        .draw(&FRAME_BUFFERS, &["Hello, world!"])
-        .await
-        .unwrap();
-    FRAME_BUFFERS.commit().await;
-
     info!("Embassy initialized!");
 
     spawner.spawn(wifi_start_task(spawner, peripherals.WIFI).unwrap());

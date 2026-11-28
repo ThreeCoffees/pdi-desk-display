@@ -56,6 +56,12 @@ impl<'a> RssItemList<'a> {
         self.items.len().div_ceil(self.items_per_page)
     }
 
+    /// Replaces the displayed items and clamps the current page to the new page count.
+    pub fn set_items(&mut self, items: &'a [RssItem]) {
+        self.items = items;
+        self.current_page = self.current_page.min(self.page_count().saturating_sub(1));
+    }
+
     pub fn visible_items(&self) -> &[RssItem] {
         let start = self.current_page * self.items_per_page;
         let end = (start + self.items_per_page).min(self.items.len());
@@ -63,7 +69,9 @@ impl<'a> RssItemList<'a> {
         &self.items[start..end]
     }
 
-    pub fn handle_navigation_event(&mut self, event: PageNavigationEvent) {
+    /// Handles page navigation and returns whether the current page changed.
+    pub fn handle_navigation_event(&mut self, event: PageNavigationEvent) -> bool {
+        let current_page = self.current_page;
         let last_page = self.page_count().saturating_sub(1);
 
         match event {
@@ -74,6 +82,8 @@ impl<'a> RssItemList<'a> {
                 self.current_page = self.current_page.saturating_add(1).min(last_page);
             }
         }
+
+        self.current_page != current_page
     }
 
     pub fn draw_to<T>(&self, target: &mut T, origin: Point) -> Result<(), T::Error>
@@ -139,18 +149,18 @@ mod tests {
         assert_eq!(list.visible_items()[0].title.as_str(), "first");
         assert_eq!(list.visible_items()[1].title.as_str(), "second");
 
-        list.handle_navigation_event(PageNavigationEvent::Next);
+        assert!(list.handle_navigation_event(PageNavigationEvent::Next));
         assert_eq!(list.current_page(), 1);
         assert_eq!(list.visible_items()[0].title.as_str(), "third");
 
-        list.handle_navigation_event(PageNavigationEvent::Next);
+        assert!(list.handle_navigation_event(PageNavigationEvent::Next));
         assert_eq!(list.current_page(), 2);
         assert_eq!(list.visible_items().len(), 1);
         assert_eq!(list.visible_items()[0].title.as_str(), "fifth");
 
-        list.handle_navigation_event(PageNavigationEvent::Next);
+        assert!(!list.handle_navigation_event(PageNavigationEvent::Next));
         assert_eq!(list.current_page(), 2);
-        list.handle_navigation_event(PageNavigationEvent::Previous);
+        assert!(list.handle_navigation_event(PageNavigationEvent::Previous));
         assert_eq!(list.current_page(), 1);
     }
 
@@ -162,9 +172,9 @@ mod tests {
         assert_eq!(list.page_count(), 0);
         assert!(list.visible_items().is_empty());
         list.draw_to(&mut framebuffer, Point::zero()).unwrap();
-        list.handle_navigation_event(PageNavigationEvent::Next);
+        assert!(!list.handle_navigation_event(PageNavigationEvent::Next));
         assert_eq!(list.current_page(), 0);
-        list.handle_navigation_event(PageNavigationEvent::Previous);
+        assert!(!list.handle_navigation_event(PageNavigationEvent::Previous));
         assert_eq!(list.current_page(), 0);
     }
 
@@ -204,7 +214,7 @@ mod tests {
 
         assert_eq!(list.items_per_page(), 1);
         assert_eq!(list.page_count(), 2);
-        list.handle_navigation_event(PageNavigationEvent::Next);
+        assert!(list.handle_navigation_event(PageNavigationEvent::Next));
         assert_eq!(list.visible_items()[0].title.as_str(), "second");
     }
 

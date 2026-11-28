@@ -15,19 +15,25 @@ def decode_framebuffer(data: bytes, width: int, height: int):
         )
 
     # Tkinter PPM image: RGB, 8 bits per channel.
-    pixels = bytearray(width * height * 3)
+    rotated_width = height
+    rotated_height = width
+    pixels = bytearray(rotated_width * rotated_height * 3)
 
-    for i in range(width * height):
-        byte = data[i // 8]
-        bit = (byte >> (7 - (i % 8))) & 1
+    for y in range(height):
+        for x in range(width):
+            i = y * width + x
+            byte = data[i // 8]
+            bit = (byte >> (7 - (i % 8))) & 1
 
-        # 1 = white, 0 = black
-        value = 255 if bit else 0
-
-        pixels[i * 3:i * 3 + 3] = bytes([value, value, value])
+            # 1 = white, 0 = black
+            value = 255 if bit else 0
+            rotated_x = height - 1 - y
+            rotated_y = x
+            rotated_i = (rotated_y * rotated_width + rotated_x) * 3
+            pixels[rotated_i:rotated_i + 3] = bytes([value, value, value])
 
     return (
-        f"P6\n{width} {height}\n255\n".encode() + pixels
+        f"P6\n{rotated_width} {rotated_height}\n255\n".encode() + pixels
     )
 
 
@@ -37,7 +43,7 @@ class EpaperViewer:
         self.root.title("E-paper Viewer")
         self.root.geometry("900x650")
 
-        self.url = tk.StringVar(value="http://192.168.4.1/display")
+        self.url = tk.StringVar(value="http://192.168.2.1:8080/display")
         self.width = tk.StringVar(value="800")
         self.height = tk.StringVar(value="480")
         self.status = tk.StringVar(value="Ready")
@@ -144,7 +150,7 @@ class EpaperViewer:
             ppm = decode_framebuffer(data, width, height)
 
             self.root.after(
-                0, lambda: self.show_image(ppm, width, height)
+                0, lambda: self.show_image(ppm, height, width)
             )
 
         except Exception as error:

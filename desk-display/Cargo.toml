@@ -6,7 +6,7 @@ version = "0.1.0"
 
 [workspace]
 resolver = "2"
-members = ["framebuffer","rss-parser"]
+members = ["framebuffer", "gui", "rss-parser"]
 
 [[bin]]
 name = "desk-display"
@@ -87,6 +87,7 @@ spin = { version = "0.9.9", features = ["portable_atomic"] }
 
 rss-parser = { path = "rss-parser" }
 framebuffer = { version = "0.1.0", path = "framebuffer" }
+gui = { path = "gui" }
 
 [dev-dependencies]
 embedded-test = { version = "0.7.1", features = [

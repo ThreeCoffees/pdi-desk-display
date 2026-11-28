@@ -1,9 +1,6 @@
 use std::{io, thread};
 
-use crossterm::{
-    event::{self, Event, KeyCode, KeyEventKind},
-    terminal,
-};
+use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use embedded_graphics::{
     mono_font::{MonoTextStyle, ascii::FONT_6X10},
     pixelcolor::BinaryColor,
@@ -17,10 +14,11 @@ use embedded_graphics::{
 use framebuffer::{DoubleBuffer, PORTRAIT_HEIGHT, PORTRAIT_WIDTH};
 use futures::executor::block_on;
 use gui::{PageNavigationEvent, RssItemList, RssItemListConfig};
-use rss_parser::types::{PubDate, RssItem};
 
-#[path = "utils/display_server.rs"]
-mod display_server;
+#[path = "utils/mod.rs"]
+mod utils;
+
+use utils::{display_server, raw_mode::RawMode, sample_item::sample_item};
 
 static FRAME_BUFFERS: DoubleBuffer = DoubleBuffer::new(0xFF);
 
@@ -108,22 +106,6 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
-fn sample_item(
-    title: &str,
-    link: &str,
-    description: &str,
-    author: &str,
-    date: (u16, u8, u8),
-) -> RssItem {
-    RssItem {
-        title: title.try_into().unwrap(),
-        link: link.try_into().unwrap(),
-        description: description.try_into().unwrap(),
-        author: author.try_into().unwrap(),
-        pub_date: Some(PubDate::new(date.0, date.1, date.2).unwrap()),
-    }
-}
-
 fn redraw(list: &RssItemList<'_>) {
     block_on(async {
         {
@@ -165,19 +147,4 @@ fn redraw(list: &RssItemList<'_>) {
 
         FRAME_BUFFERS.commit().await;
     });
-}
-
-struct RawMode;
-
-impl RawMode {
-    fn enable() -> io::Result<Self> {
-        terminal::enable_raw_mode()?;
-        Ok(Self)
-    }
-}
-
-impl Drop for RawMode {
-    fn drop(&mut self) {
-        let _ = terminal::disable_raw_mode();
-    }
 }

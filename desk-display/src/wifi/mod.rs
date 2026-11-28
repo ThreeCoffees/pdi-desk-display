@@ -127,11 +127,15 @@ async fn start_wifi(spawner: Spawner, wifi_peripheral: WIFI<'static>) {
     ap_stack.wait_config_up().await;
 
     let ap = ap_ip.octets();
-    info!("AP `{}` ready at http://{}.{}.{}.{}:8080/", WIFI_SSID, ap[0], ap[1], ap[2], ap[3]);
+    info!(
+        "AP `{}` ready at http://{}.{}.{}.{}:8080/",
+        WIFI_SSID, ap[0], ap[1], ap[2], ap[3]
+    );
 
     spawner.spawn(wifi_connection_loop(ap_stack).unwrap());
 
-    spawner.spawn(sta_http_poll_task(sta_stack, 60).unwrap());
+    let rss_buffers = rss::init_buffers();
+    spawner.spawn(sta_http_poll_task(sta_stack, 60, rss_buffers).unwrap());
 }
 
 /// DHCP server task for the AP — configured for a single client (minimum 2 slots required by leasehund).

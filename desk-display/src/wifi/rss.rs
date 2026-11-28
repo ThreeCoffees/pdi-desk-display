@@ -1,22 +1,50 @@
 use core::str;
 
+use crate::state::{RSS_UPDATES, RssUpdate};
 use defmt::{debug, error, info};
-use embassy_net::{
-    Stack,
-    dns::DnsSocket,
-    tcp::client::TcpClient,
-};
+use embassy_net::{Stack, dns::DnsSocket, tcp::client::TcpClient};
+use heapless::Vec;
 use reqwless::{
     client::{HttpClient, TlsConfig, TlsVerify},
     request::Method,
 };
 use rss_parser::parser::RssParser;
-use rss_parser::types::RssFeed;
+use rss_parser::types::{MAX_ITEMS, RssItem};
+use static_cell::StaticCell;
 
-use super::tcp_client_state;
 use super::rss_config::get_rss_feeds;
+use super::tcp_client_state;
 
-pub async fn fetch_rss_feeds(sta_stack: Stack<'static>) {
+const RX_BUFFER_SIZE: usize = 4096;
+const TLS_BUFFER_SIZE: usize = 16640;
+
+pub(super) struct RssBuffers {
+    rx_buffer: [u8; RX_BUFFER_SIZE],
+    tls_rx_buffer: [u8; TLS_BUFFER_SIZE],
+    tls_tx_buffer: [u8; TLS_BUFFER_SIZE],
+    staged_items: Vec<RssItem, MAX_ITEMS>,
+}
+
+impl RssBuffers {
+    const fn new() -> Self {
+        Self {
+            rx_buffer: [0; RX_BUFFER_SIZE],
+            tls_rx_buffer: [0; TLS_BUFFER_SIZE],
+            tls_tx_buffer: [0; TLS_BUFFER_SIZE],
+            staged_items: Vec::new(),
+        }
+    }
+}
+
+static RSS_BUFFERS: StaticCell<RssBuffers> = StaticCell::new();
+
+pub(super) fn init_buffers() -> &'static mut RssBuffers {
+    RSS_BUFFERS.init_with(RssBuffers::new)
+}
+
+pub async fn fetch_rss_feeds(sta_stack: Stack<'static>, buffers: &mut RssBuffers) {
+    buffers.staged_items.clear();
+
     if !is_station_ready(&sta_stack) {
         debug!("Station is not connected; skipping RSS fetch");
         return;
@@ -29,16 +57,23 @@ pub async fn fetch_rss_feeds(sta_stack: Stack<'static>) {
         return;
     }
 
-    let tcp_client = TcpClient::new(
-        sta_stack,
-        unsafe { tcp_client_state() },
-    );
+    let tcp_client = TcpClient::new(sta_stack, unsafe { tcp_client_state() });
 
     let dns_client = DnsSocket::new(sta_stack);
-    let mut rx_buffer = [0u8; 4096];
+    let mut refresh_succeeded = true;
 
     for url in feeds.iter() {
-        fetch_single_feed(url, &tcp_client, &dns_client, &mut rx_buffer).await;
+        if !fetch_single_feed(url, &tcp_client, &dns_client, buffers).await {
+            refresh_succeeded = false;
+        }
+    }
+
+    if refresh_succeeded {
+        RSS_UPDATES.send(RssUpdate::Begin).await;
+        for item in buffers.staged_items.iter().cloned() {
+            RSS_UPDATES.send(RssUpdate::Item(item)).await;
+        }
+        RSS_UPDATES.send(RssUpdate::Complete).await;
     }
 }
 
@@ -50,19 +85,16 @@ async fn fetch_single_feed(
     url: &str,
     tcp_client: &TcpClient<'_, 1, 1500, 1500>,
     dns_client: &DnsSocket<'_>,
-    rx_buffer: &mut [u8],
-) {
+    buffers: &mut RssBuffers,
+) -> bool {
     info!("Fetching RSS feed: {}", url);
-
-    let mut tls_rx_buffer = [0u8; 16640];
-    let mut tls_tx_buffer = [0u8; 16640];
 
     let tls_seed = generate_tls_seed();
 
     let tls = TlsConfig::new(
         tls_seed,
-        &mut tls_rx_buffer,
-        &mut tls_tx_buffer,
+        &mut buffers.tls_rx_buffer,
+        &mut buffers.tls_tx_buffer,
         TlsVerify::None,
     );
 
@@ -72,34 +104,44 @@ async fn fetch_single_feed(
         Ok(builder) => builder,
         Err(_) => {
             error!("RSS DNS/connect error for {}", url);
-            return;
+            return false;
         }
     };
 
-    let response = match builder.send(rx_buffer).await {
+    let response = match builder.send(&mut buffers.rx_buffer).await {
         Ok(response) => response,
         Err(_) => {
             error!("RSS request failed for {}", url);
-            return;
+            return false;
         }
     };
 
     info!("RSS request succeeded: {}", url);
 
     let mut parser = RssParser::new();
-    let total_bytes = read_feed_body(url, response.body().reader(), &mut parser).await;
+    let total_bytes = match read_feed_body(url, response.body().reader(), &mut parser).await {
+        Ok(total_bytes) => total_bytes,
+        Err(()) => return false,
+    };
 
     info!("RSS feed {}: {} bytes received", url, total_bytes);
 
     match parser.finish() {
         Ok(feed) => {
-            info!("Feed \"{}\": {} items", feed.title.as_str(), feed.items.len());
-            for item in feed.items.iter() {
+            info!(
+                "Feed \"{}\": {} items",
+                feed.title.as_str(),
+                feed.items.len()
+            );
+            for item in feed.items {
                 info!("  - {}", item.title.as_str());
+                let _ = buffers.staged_items.push(item);
             }
+            true
         }
         Err(e) => {
             error!("RSS parse error: {}", e);
+            false
         }
     }
 }
@@ -110,7 +152,7 @@ fn generate_tls_seed() -> u64 {
     (rng.random() as u64) << 32 | rng.random() as u64
 }
 
-async fn read_feed_body<R>(url: &str, mut body: R, parser: &mut RssParser) -> usize
+async fn read_feed_body<R>(url: &str, mut body: R, parser: &mut RssParser) -> Result<usize, ()>
 where
     R: embedded_io_async::Read,
 {
@@ -123,7 +165,7 @@ where
             Ok(n) => n,
             Err(_) => {
                 error!("RSS read error for {}", url);
-                break;
+                return Err(());
             }
         };
 
@@ -134,5 +176,5 @@ where
         }
     }
 
-    total_bytes
+    Ok(total_bytes)
 }

@@ -3,7 +3,7 @@ use core::fmt;
 use defmt::Format;
 use heapless::{String, Vec};
 
-pub const MAX_ITEMS: usize = 20;
+pub const MAX_ITEMS: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RssFeed {

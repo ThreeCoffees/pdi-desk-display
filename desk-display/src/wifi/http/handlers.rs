@@ -3,11 +3,11 @@ use embedded_io_async::Write as AsyncWrite;
 use heapless::{String, Vec};
 
 use crate::state::FRAME_BUFFERS;
-use crate::wifi::wifi_config::{WIFI_CONFIG, WIFI_CONFIG_CHANNEL, WifiCredentials};
 use crate::wifi::http::form::is_urlencoded_form;
 use crate::wifi::http::response::send_redirect;
 use crate::wifi::http::{form::get_form_value, response::send_response};
 use crate::wifi::rss_config::{get_rss_feeds, save_rss_feeds};
+use crate::wifi::wifi_config::{WIFI_CONFIG, WIFI_CONFIG_CHANNEL, WifiCredentials};
 
 pub async fn handle_rss_get<S>(socket: &mut S) -> Result<(), S::Error>
 where
@@ -167,5 +167,3 @@ where
     )
     .await
 }
-
-

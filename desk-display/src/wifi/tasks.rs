@@ -10,9 +10,13 @@ pub async fn wifi_connection_loop(ap_stack: Stack<'static>) {
 }
 
 #[embassy_executor::task]
-pub async fn sta_http_poll_task(sta_stack: Stack<'static>, interval_secs: u64) {
+pub async fn sta_http_poll_task(
+    sta_stack: Stack<'static>,
+    interval_secs: u64,
+    rss_buffers: &'static mut rss::RssBuffers,
+) {
     loop {
-        rss::fetch_rss_feeds(sta_stack).await;
+        rss::fetch_rss_feeds(sta_stack, rss_buffers).await;
         Timer::after(Duration::from_secs(interval_secs)).await;
     }
 }

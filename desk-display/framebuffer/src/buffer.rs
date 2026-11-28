@@ -2,6 +2,8 @@ use embedded_graphics_core::{pixelcolor::BinaryColor, prelude::*};
 
 pub const WIDTH: usize = 800;
 pub const HEIGHT: usize = 480;
+pub const PORTRAIT_WIDTH: usize = HEIGHT;
+pub const PORTRAIT_HEIGHT: usize = WIDTH;
 
 pub const BYTES_PER_ROW: usize = WIDTH.div_ceil(8);
 pub const FRAME_BYTES: usize = BYTES_PER_ROW * HEIGHT;
@@ -65,7 +67,7 @@ impl FrameBuffer {
 
 impl OriginDimensions for FrameBuffer {
     fn size(&self) -> Size {
-        Size::new(WIDTH as u32, HEIGHT as u32)
+        Size::new(PORTRAIT_WIDTH as u32, PORTRAIT_HEIGHT as u32)
     }
 }
 
@@ -78,8 +80,14 @@ impl DrawTarget for FrameBuffer {
         I: IntoIterator<Item = Pixel<Self::Color>>,
     {
         for Pixel(point, color) in pixels {
-            if point.x >= 0 && point.y >= 0 {
-                self.set_pixel(point.x as usize, point.y as usize, color);
+            if point.x < 0 || point.y < 0 {
+                continue;
+            }
+
+            let x = point.x as usize;
+            let y = point.y as usize;
+            if x < PORTRAIT_WIDTH && y < PORTRAIT_HEIGHT {
+                self.set_pixel(y, HEIGHT - 1 - x, color);
             }
         }
 
@@ -174,7 +182,7 @@ mod tests {
     }
 
     #[test]
-    fn draw_target_writes_pixels() {
+    fn draw_target_writes_portrait_coordinates_to_landscape_storage() {
         let mut buffer = FrameBuffer::new(0xFF);
 
         buffer
@@ -185,7 +193,9 @@ mod tests {
             ])
             .unwrap();
 
-        assert_eq!(buffer.as_bytes()[0], 0b0011_1111);
+        assert_eq!(buffer.get_pixel(0, 479), Some(BinaryColor::On));
+        assert_eq!(buffer.get_pixel(0, 478), Some(BinaryColor::On));
+        assert_eq!(buffer.get_pixel(0, 477), Some(BinaryColor::Off));
     }
 
     #[test]
@@ -203,9 +213,28 @@ mod tests {
     }
 
     #[test]
+    fn draw_target_defaults_to_portrait_mapping() {
+        let mut buffer = FrameBuffer::new(0xFF);
+
+        assert_eq!(buffer.size(), Size::new(480, 800));
+        buffer
+            .draw_iter([
+                Pixel(Point::new(0, 0), BinaryColor::On),
+                Pixel(Point::new(479, 799), BinaryColor::On),
+                Pixel(Point::new(-1, 0), BinaryColor::On),
+                Pixel(Point::new(480, 0), BinaryColor::On),
+            ])
+            .unwrap();
+
+        assert_eq!(buffer.get_pixel(0, 479), Some(BinaryColor::On));
+        assert_eq!(buffer.get_pixel(799, 0), Some(BinaryColor::On));
+        assert_eq!(buffer.as_bytes().len(), FRAME_BYTES);
+    }
+
+    #[test]
     fn dimensions_are_correct() {
         let buffer = FrameBuffer::new(0xFF);
 
-        assert_eq!(buffer.size(), Size::new(800, 480));
+        assert_eq!(buffer.size(), Size::new(480, 800));
     }
 }

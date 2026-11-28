@@ -5,26 +5,17 @@ use std::{
 
 use framebuffer::DoubleBuffer;
 use futures::executor::block_on;
-use gui::GuiController;
 
-static FRAME_BUFFERS: DoubleBuffer = DoubleBuffer::new(0xFF);
+const DISPLAY_ADDRESS: &str = "127.0.0.1:8081";
 
-fn main() -> io::Result<()> {
-    block_on(async {
-        GuiController::new()
-            .draw(&FRAME_BUFFERS, &["Hello, world!"])
-            .await
-            .expect("drawing to the framebuffer cannot fail");
-        FRAME_BUFFERS.commit().await;
-    });
-
-    let listener = TcpListener::bind("127.0.0.1:8081")?;
-    println!("Display available at http://127.0.0.1:8081/display");
+pub fn serve(double_buffer: &DoubleBuffer) -> io::Result<()> {
+    let listener = TcpListener::bind(DISPLAY_ADDRESS)?;
+    println!("Display available at http://{DISPLAY_ADDRESS}/display");
 
     for connection in listener.incoming() {
         match connection {
             Ok(stream) => {
-                if let Err(error) = handle_connection(stream) {
+                if let Err(error) = handle_connection(stream, double_buffer) {
                     eprintln!("Could not serve display request: {error}");
                 }
             }
@@ -35,7 +26,7 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
-fn handle_connection(mut stream: TcpStream) -> io::Result<()> {
+fn handle_connection(mut stream: TcpStream, double_buffer: &DoubleBuffer) -> io::Result<()> {
     let request_line = {
         let mut reader = BufReader::new(&mut stream);
         let mut request_line = String::new();
@@ -54,7 +45,7 @@ fn handle_connection(mut stream: TcpStream) -> io::Result<()> {
         return stream.write_all(body);
     }
 
-    let front_buffer = block_on(FRAME_BUFFERS.read_front());
+    let front_buffer = block_on(double_buffer.read_front());
     write!(
         stream,
         "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",

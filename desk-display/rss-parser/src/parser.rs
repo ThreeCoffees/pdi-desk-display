@@ -2,11 +2,51 @@ use heapless::{String, Vec};
 
 use crate::entity::decode_xml_entity;
 use crate::html::HtmlToText;
-use crate::types::{MAX_ITEMS, ParseError, RssFeed, RssItem};
+use crate::types::{MAX_ITEMS, ParseError, PubDate, RssFeed, RssItem};
 
 const DESCRIPTION_MAX: usize = 256;
 const TAG_NAME_MAX: usize = 32;
 const ENTITY_BUF_MAX: usize = 16;
+
+fn parse_pub_date(pub_date: &str) -> Option<PubDate> {
+    let mut parts = pub_date.split_ascii_whitespace();
+    let first = parts.next()?;
+    let (day, month, year) = if first.ends_with(',') {
+        (parts.next()?, parts.next()?, parts.next()?)
+    } else {
+        (first, parts.next()?, parts.next()?)
+    };
+
+    let day = u8::try_from(parse_decimal(day)?).ok()?;
+    let month = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]
+    .iter()
+    .position(|name| name.eq_ignore_ascii_case(month))?
+        + 1;
+    let year_value = parse_decimal(year)?;
+    let year = match year.len() {
+        2 if year_value <= 49 => year_value + 2000,
+        2 => year_value + 1900,
+        4 => year_value,
+        _ => return None,
+    };
+    PubDate::new(u16::try_from(year).ok()?, month as u8, day)
+}
+
+fn parse_decimal(value: &str) -> Option<usize> {
+    if value.is_empty() {
+        return None;
+    }
+
+    value.bytes().try_fold(0usize, |number, byte| {
+        if byte.is_ascii_digit() {
+            number.checked_mul(10)?.checked_add((byte - b'0') as usize)
+        } else {
+            None
+        }
+    })
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Context {
@@ -39,7 +79,9 @@ enum State {
     },
     Entity(String<ENTITY_BUF_MAX>),
     Comment,
-    CData { saw_close_bracket: bool },
+    CData {
+        saw_close_bracket: bool,
+    },
     Pi,
 }
 
@@ -76,7 +118,7 @@ struct ItemAccum {
     link: String<256>,
     description_raw: String<1024>,
     author: String<128>,
-    pub_date: String<64>,
+    pub_date: Option<PubDate>,
     in_description: bool,
 }
 
@@ -87,7 +129,7 @@ impl ItemAccum {
             link: String::new(),
             description_raw: String::new(),
             author: String::new(),
-            pub_date: String::new(),
+            pub_date: None,
             in_description: false,
         }
     }
@@ -170,15 +212,16 @@ impl RssParser {
         let state = core::mem::replace(&mut self.state, State::Text);
         match state {
             State::Text => self.process_text(ch),
-            State::Tag { state, name, attr_name, closing } => {
-                self.process_tag(state, name, attr_name, closing, ch)
-            }
+            State::Tag {
+                state,
+                name,
+                attr_name,
+                closing,
+            } => self.process_tag(state, name, attr_name, closing, ch),
             State::Entity(buf) => self.process_entity(buf, ch),
             State::Comment => self.process_comment(ch),
             State::Pi => self.process_pi(ch),
-            State::CData { saw_close_bracket } => {
-                self.process_cdata(saw_close_bracket, ch)
-            }
+            State::CData { saw_close_bracket } => self.process_cdata(saw_close_bracket, ch),
         }
     }
 
@@ -222,10 +265,20 @@ impl RssParser {
                 }
                 if ch == '/' {
                     closing = true;
-                    return State::Tag { state: TagState::Name, name, attr_name, closing };
+                    return State::Tag {
+                        state: TagState::Name,
+                        name,
+                        attr_name,
+                        closing,
+                    };
                 }
                 if ch.is_ascii_whitespace() {
-                    return State::Tag { state: TagState::BeforeAttr, name, attr_name, closing };
+                    return State::Tag {
+                        state: TagState::BeforeAttr,
+                        name,
+                        attr_name,
+                        closing,
+                    };
                 }
                 if ch == '!' || ch == '?' {
                     return self.handle_special_tag(ch);
@@ -242,10 +295,20 @@ impl RssParser {
                     return self.finish_tag(name, closing);
                 }
                 if ch == '/' {
-                    return State::Tag { state: TagState::BeforeAttr, name, attr_name, closing: true };
+                    return State::Tag {
+                        state: TagState::BeforeAttr,
+                        name,
+                        attr_name,
+                        closing: true,
+                    };
                 }
                 if ch.is_ascii_whitespace() {
-                    return State::Tag { state: TagState::BeforeAttr, name, attr_name, closing };
+                    return State::Tag {
+                        state: TagState::BeforeAttr,
+                        name,
+                        attr_name,
+                        closing,
+                    };
                 }
                 attr_name.clear();
                 let _ = attr_name.push(ch.to_ascii_lowercase());
@@ -253,11 +316,21 @@ impl RssParser {
             }
             TagState::AttrName => {
                 if ch == '=' {
-                    return State::Tag { state: TagState::AttrEquals, name, attr_name, closing };
+                    return State::Tag {
+                        state: TagState::AttrEquals,
+                        name,
+                        attr_name,
+                        closing,
+                    };
                 }
                 if ch.is_ascii_whitespace() {
                     attr_name.clear();
-                    return State::Tag { state: TagState::BeforeAttr, name, attr_name, closing };
+                    return State::Tag {
+                        state: TagState::BeforeAttr,
+                        name,
+                        attr_name,
+                        closing,
+                    };
                 }
                 if ch == '>' {
                     return self.finish_tag(name, closing);
@@ -267,26 +340,46 @@ impl RssParser {
             }
             TagState::AttrEquals => {
                 if ch.is_ascii_whitespace() {
-                    return State::Tag { state: TagState::AttrEquals, name, attr_name, closing };
+                    return State::Tag {
+                        state: TagState::AttrEquals,
+                        name,
+                        attr_name,
+                        closing,
+                    };
                 }
                 let quote = if ch == '"' || ch == '\'' {
                     ch
                 } else {
                     let _ = attr_name.push(ch);
-                    return State::Tag { state: TagState::AttrName, name, attr_name, closing };
+                    return State::Tag {
+                        state: TagState::AttrName,
+                        name,
+                        attr_name,
+                        closing,
+                    };
                 };
                 TagState::AttrValue { quote }
             }
             TagState::AttrValue { quote } => {
                 if ch == quote {
                     attr_name.clear();
-                    return State::Tag { state: TagState::BeforeAttr, name, attr_name, closing };
+                    return State::Tag {
+                        state: TagState::BeforeAttr,
+                        name,
+                        attr_name,
+                        closing,
+                    };
                 }
                 TagState::AttrValue { quote }
             }
         };
 
-        State::Tag { state, name, attr_name, closing }
+        State::Tag {
+            state,
+            name,
+            attr_name,
+            closing,
+        }
     }
 
     fn finish_tag(&mut self, name: String<TAG_NAME_MAX>, closing: bool) -> State {
@@ -393,7 +486,7 @@ impl RssParser {
                             desc
                         },
                         author: self.item.author.clone(),
-                        pub_date: self.item.pub_date.clone(),
+                        pub_date: self.item.pub_date,
                     };
                     let _ = self.items.push(rss_item);
                 }
@@ -402,13 +495,25 @@ impl RssParser {
         }
 
         match self.current_field {
-            Field::FeedTitle => { let _ = self.feed_title.push_str(trimmed); }
-            Field::FeedLink => { let _ = self.feed_link.push_str(trimmed); }
-            Field::FeedLanguage => { let _ = self.feed_language.push_str(trimmed); }
-            Field::ItemTitle => { let _ = self.item.title.push_str(trimmed); }
-            Field::ItemLink => { let _ = self.item.link.push_str(trimmed); }
-            Field::ItemAuthor => { let _ = self.item.author.push_str(trimmed); }
-            Field::ItemPubDate => { let _ = self.item.pub_date.push_str(trimmed); }
+            Field::FeedTitle => {
+                let _ = self.feed_title.push_str(trimmed);
+            }
+            Field::FeedLink => {
+                let _ = self.feed_link.push_str(trimmed);
+            }
+            Field::FeedLanguage => {
+                let _ = self.feed_language.push_str(trimmed);
+            }
+            Field::ItemTitle => {
+                let _ = self.item.title.push_str(trimmed);
+            }
+            Field::ItemLink => {
+                let _ = self.item.link.push_str(trimmed);
+            }
+            Field::ItemAuthor => {
+                let _ = self.item.author.push_str(trimmed);
+            }
+            Field::ItemPubDate => self.item.pub_date = parse_pub_date(trimmed),
             Field::ItemDescription | Field::None => {}
         }
 
@@ -429,7 +534,9 @@ impl RssParser {
             return State::Comment;
         }
         if ch == '[' {
-            return State::CData { saw_close_bracket: false };
+            return State::CData {
+                saw_close_bracket: false,
+            };
         }
         if ch == '>' {
             return State::Text;

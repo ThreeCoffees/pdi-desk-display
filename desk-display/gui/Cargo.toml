@@ -5,8 +5,12 @@ edition = "2024"
 
 [dependencies]
 embedded-graphics = { version = "0.8.1", default-features = false }
+embedded-text = { version = "0.7.3", default-features = false }
 framebuffer = { path = "../framebuffer" }
+qrcodegen-no-heap = "1.8.1"
+rss-parser = { path = "../rss-parser" }
 
 [dev-dependencies]
 critical-section = { version = "1.2", features = ["std"] }
 futures = "0.3"
+heapless = "0.8.0"

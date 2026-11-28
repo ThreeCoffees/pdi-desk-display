@@ -1,5 +1,5 @@
 use crate::parser::{RssParser, parse};
-use crate::types::ParseError;
+use crate::types::{ParseError, PubDate};
 
 const SIMPLE_FEED: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
@@ -40,7 +40,7 @@ fn parses_first_item() {
     assert_eq!(item.title.as_str(), "First Post");
     assert_eq!(item.link.as_str(), "https://example.com/post/1");
     assert_eq!(item.author.as_str(), "alice@example.com");
-    assert_eq!(item.pub_date.as_str(), "Mon, 01 Jan 2024 00:00:00 GMT");
+    assert_eq!(item.pub_date.unwrap().as_text().as_str(), "2024/01/01");
     assert_eq!(item.description.as_str(), "\nHello, world!\n");
 }
 
@@ -52,6 +52,48 @@ fn parses_second_item() {
     assert_eq!(item.link.as_str(), "https://example.com/post/2");
     assert_eq!(item.description.as_str(), "Plain text description");
     assert_eq!(item.author.as_str(), "bob@example.com");
+    assert_eq!(item.pub_date.unwrap().as_text().as_str(), "2024/01/02");
+}
+
+#[test]
+fn formats_rss_pub_date_without_a_time() {
+    let xml = r#"<rss><channel><item>
+      <title>Post</title>
+      <pubDate>Sat, 28 Nov 2026</pubDate>
+    </item></channel></rss>"#;
+
+    let feed = parse(xml).expect("should parse");
+    assert_eq!(
+        feed.items[0].pub_date.unwrap().as_text().as_str(),
+        "2026/11/28"
+    );
+}
+
+#[test]
+fn parses_two_digit_years_and_rejects_invalid_calendar_dates() {
+    let xml = r#"<rss><channel><item>
+      <title>Valid</title>
+      <pubDate>Tue, 02 Jan 24 00:00:00 GMT</pubDate>
+    </item><item>
+      <title>Invalid</title>
+      <pubDate>Wed, 29 Feb 2023 00:00:00 GMT</pubDate>
+    </item></channel></rss>"#;
+
+    let feed = parse(xml).expect("should parse");
+    assert_eq!(
+        feed.items[0].pub_date.unwrap().as_text().as_str(),
+        "2024/01/02"
+    );
+    assert_eq!(feed.items[1].pub_date, None);
+}
+
+#[test]
+fn pub_dates_sort_chronologically_and_format_as_sortable_text() {
+    let earlier = PubDate::new(2024, 1, 2).unwrap();
+    let later = PubDate::new(2026, 11, 28).unwrap();
+
+    assert!(earlier < later);
+    assert_eq!(later.as_text().as_str(), "2026/11/28");
 }
 
 #[test]
@@ -134,7 +176,7 @@ fn handles_missing_optional_fields() {
     assert_eq!(item.link.as_str(), "");
     assert_eq!(item.description.as_str(), "");
     assert_eq!(item.author.as_str(), "");
-    assert_eq!(item.pub_date.as_str(), "");
+    assert_eq!(item.pub_date, None);
 }
 
 #[test]

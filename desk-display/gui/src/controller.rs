@@ -14,8 +14,8 @@ use crate::{PageNavigationEvent, RssItemList, RssItemListConfig};
 
 /// Provides the data the GUI needs from the application state.
 pub trait AppState {
-    /// Returns the RSS items to display.
-    fn rss_items(&self) -> &[RssItem];
+    /// Provides RSS items for the duration of the callback.
+    fn with_rss_items(&self, callback: &mut dyn FnMut(&[RssItem]));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,30 +35,39 @@ pub enum GuiEvent {
 }
 
 pub struct GuiController<'a> {
+    app_state: &'a dyn AppState,
     active_view: GuiView,
-    rss_item_list: RssItemList<'a>,
+    current_page: usize,
     dirty: bool,
 }
 
 impl<'a> GuiController<'a> {
-    /// Creates a controller borrowing RSS items from the application state.
-    ///
-    /// The application state and its RSS storage must outlive the controller.
-    pub fn new<State: AppState>(app_state: &'a State) -> Self {
-        let rss_item_list = RssItemList::new(
-            app_state.rss_items(),
+    /// Creates a controller that reads RSS items from the application state when needed.
+    pub fn new(app_state: &'a dyn AppState) -> Self {
+        Self {
+            app_state,
+            active_view: GuiView::RssItems,
+            current_page: 0,
+            dirty: true,
+        }
+    }
+
+    fn rss_item_list<'b>(items: &'b [RssItem], current_page: usize) -> RssItemList<'b> {
+        let mut list = RssItemList::new(
+            items,
             Size::new(PORTRAIT_WIDTH as u32, PORTRAIT_HEIGHT as u32),
             RssItemListConfig {
                 margin: 5,
                 item_spacing: 10,
             },
         );
+        list.set_current_page(current_page);
+        list
+    }
 
-        Self {
-            active_view: GuiView::RssItems,
-            rss_item_list,
-            dirty: true,
-        }
+    /// Returns the currently selected RSS page.
+    pub const fn current_page(&self) -> usize {
+        self.current_page
     }
 
     /// Returns the currently selected view.
@@ -76,12 +85,6 @@ impl<'a> GuiController<'a> {
         self.dirty = true;
     }
 
-    /// Replaces the RSS items and clamps the current page to the new item count.
-    pub fn set_rss_items(&mut self, items: &'a [RssItem]) {
-        self.rss_item_list.set_items(items);
-        self.invalidate();
-    }
-
     /// Updates the controller state in response to a GUI event.
     pub fn handle_event(&mut self, event: GuiEvent) {
         match event {
@@ -93,7 +96,15 @@ impl<'a> GuiController<'a> {
                 self.invalidate();
             }
             GuiEvent::RssPageNavigation(event) if self.active_view == GuiView::RssItems => {
-                if self.rss_item_list.handle_navigation_event(event) {
+                let mut current_page = self.current_page;
+                let mut page_changed = false;
+                self.app_state.with_rss_items(&mut |items| {
+                    let mut list = Self::rss_item_list(items, current_page);
+                    page_changed = list.handle_navigation_event(event);
+                    current_page = list.current_page();
+                });
+                self.current_page = current_page;
+                if page_changed {
                     self.invalidate();
                 }
             }
@@ -113,9 +124,17 @@ impl<'a> GuiController<'a> {
             let mut back_buffer = double_buffer.write_back().await;
             self.clear_frame(&mut *back_buffer)?;
             match self.active_view {
-                GuiView::RssItems => self
-                    .rss_item_list
-                    .draw_to(&mut *back_buffer, Point::zero())?,
+                GuiView::RssItems => {
+                    let mut current_page = self.current_page;
+                    let mut draw_result = Ok(());
+                    self.app_state.with_rss_items(&mut |items| {
+                        let list = Self::rss_item_list(items, current_page);
+                        current_page = list.current_page();
+                        draw_result = list.draw_to(&mut *back_buffer, Point::zero());
+                    });
+                    self.current_page = current_page;
+                    draw_result?;
+                }
                 GuiView::Weather => self.draw_weather_view(&mut *back_buffer)?,
             }
         }
@@ -152,17 +171,38 @@ impl<'a> GuiController<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::RefCell;
     use futures::executor::block_on;
-    use heapless::String;
+    use heapless::{String, Vec};
     use rss_parser::types::PubDate;
 
     struct TestAppState {
-        rss_items: [RssItem; 5],
+        rss_items: RefCell<Vec<RssItem, 5>>,
+    }
+
+    impl TestAppState {
+        fn new(items: [RssItem; 5]) -> Self {
+            let mut rss_items = Vec::new();
+            for item in items {
+                rss_items.push(item).unwrap();
+            }
+            Self {
+                rss_items: RefCell::new(rss_items),
+            }
+        }
+
+        fn replace_rss_items(&self, items: &[RssItem]) {
+            let mut replacement = Vec::new();
+            for item in items {
+                replacement.push(item.clone()).unwrap();
+            }
+            *self.rss_items.borrow_mut() = replacement;
+        }
     }
 
     impl AppState for TestAppState {
-        fn rss_items(&self) -> &[RssItem] {
-            &self.rss_items
+        fn with_rss_items(&self, callback: &mut dyn FnMut(&[RssItem])) {
+            callback(self.rss_items.borrow().as_slice());
         }
     }
 
@@ -180,49 +220,55 @@ mod tests {
     fn events_switch_views_and_navigate_rss_pages() {
         block_on(async {
             let double_buffer = DoubleBuffer::new(0);
-            let app_state = TestAppState {
-                rss_items: [
-                    sample_item("first"),
-                    sample_item("second"),
-                    sample_item("third"),
-                    sample_item("fourth"),
-                    sample_item("fifth"),
-                ],
-            };
+            let app_state = TestAppState::new([
+                sample_item("first"),
+                sample_item("second"),
+                sample_item("third"),
+                sample_item("fourth"),
+                sample_item("fifth"),
+            ]);
             let mut gui = GuiController::new(&app_state);
 
             assert!(gui.is_dirty());
             assert_eq!(gui.active_view(), GuiView::RssItems);
-            assert!(gui.rss_item_list.page_count() > 1);
+            let page_count = {
+                let mut page_count = 0;
+                app_state.with_rss_items(&mut |items| {
+                    page_count = GuiController::rss_item_list(items, 0).page_count();
+                });
+                page_count
+            };
+            assert!(page_count > 1);
             gui.handle_event(GuiEvent::RssPageNavigation(PageNavigationEvent::Next));
-            assert_eq!(gui.rss_item_list.current_page(), 1);
+            assert_eq!(gui.current_page(), 1);
             assert!(gui.is_dirty());
-            assert_eq!(gui.draw(&double_buffer).await.unwrap(), 1);
+            let mut version = gui.draw(&double_buffer).await.unwrap();
             assert!(!gui.is_dirty());
             let rss_frame = double_buffer.read_front().await.as_bytes().to_vec();
-            assert_eq!(
-                gui.rss_item_list.current_page() + 1,
-                gui.rss_item_list.page_count()
-            );
+            while gui.current_page() + 1 < page_count {
+                gui.handle_event(GuiEvent::RssPageNavigation(PageNavigationEvent::Next));
+                version = gui.draw(&double_buffer).await.unwrap();
+            }
+            assert_eq!(gui.current_page() + 1, page_count);
             gui.handle_event(GuiEvent::RssPageNavigation(PageNavigationEvent::Next));
             assert!(!gui.is_dirty());
-            assert_eq!(gui.draw(&double_buffer).await.unwrap(), 1);
-            assert_eq!(double_buffer.version().await, 1);
+            assert_eq!(gui.draw(&double_buffer).await.unwrap(), version);
+            assert_eq!(double_buffer.version().await, version);
 
             gui.invalidate();
             assert!(gui.is_dirty());
-            assert_eq!(gui.draw(&double_buffer).await.unwrap(), 2);
+            gui.draw(&double_buffer).await.unwrap();
             assert!(!gui.is_dirty());
 
             gui.handle_event(GuiEvent::ToggleView);
             assert_eq!(gui.active_view(), GuiView::Weather);
             assert!(gui.is_dirty());
             gui.handle_event(GuiEvent::RssPageNavigation(PageNavigationEvent::Next));
-            assert_eq!(gui.rss_item_list.current_page(), 1);
-            assert_eq!(gui.draw(&double_buffer).await.unwrap(), 3);
+            assert_eq!(gui.current_page() + 1, page_count);
+            version = gui.draw(&double_buffer).await.unwrap();
             let weather_frame = double_buffer.read_front().await.as_bytes().to_vec();
 
-            assert_eq!(double_buffer.version().await, 3);
+            assert_eq!(double_buffer.version().await, version);
             assert_ne!(rss_frame, weather_frame);
 
             gui.handle_event(GuiEvent::ToggleView);
@@ -233,46 +279,46 @@ mod tests {
 
     #[test]
     fn rss_navigation_is_ignored_while_weather_is_active() {
-        let app_state = TestAppState {
-            rss_items: [
-                sample_item("first"),
-                sample_item("second"),
-                sample_item("third"),
-                sample_item("fourth"),
-                sample_item("fifth"),
-            ],
-        };
+        let app_state = TestAppState::new([
+            sample_item("first"),
+            sample_item("second"),
+            sample_item("third"),
+            sample_item("fourth"),
+            sample_item("fifth"),
+        ]);
         let mut gui = GuiController::new(&app_state);
 
         gui.handle_event(GuiEvent::ToggleView);
         gui.handle_event(GuiEvent::RssPageNavigation(PageNavigationEvent::Next));
 
         assert_eq!(gui.active_view(), GuiView::Weather);
-        assert_eq!(gui.rss_item_list.current_page(), 0);
+        assert_eq!(gui.current_page(), 0);
     }
 
     #[test]
     fn replacing_rss_items_clamps_page_and_invalidates_the_view() {
-        let app_state = TestAppState {
-            rss_items: [
+        block_on(async {
+            let double_buffer = DoubleBuffer::new(0);
+            let app_state = TestAppState::new([
                 sample_item("first"),
                 sample_item("second"),
                 sample_item("third"),
                 sample_item("fourth"),
                 sample_item("fifth"),
-            ],
-        };
-        let replacement_items = [sample_item("replacement")];
-        let mut gui = GuiController::new(&app_state);
+            ]);
+            let replacement_items = [sample_item("replacement")];
+            let mut gui = GuiController::new(&app_state);
 
-        gui.handle_event(GuiEvent::RssPageNavigation(PageNavigationEvent::Next));
-        gui.handle_event(GuiEvent::RssPageNavigation(PageNavigationEvent::Next));
-        gui.handle_event(GuiEvent::RssPageNavigation(PageNavigationEvent::Next));
-        assert!(gui.rss_item_list.current_page() > 0);
+            gui.handle_event(GuiEvent::RssPageNavigation(PageNavigationEvent::Next));
+            gui.handle_event(GuiEvent::RssPageNavigation(PageNavigationEvent::Next));
+            assert!(gui.current_page() > 0);
 
-        gui.set_rss_items(&replacement_items);
+            app_state.replace_rss_items(&replacement_items);
+            gui.invalidate();
+            gui.draw(&double_buffer).await.unwrap();
 
-        assert_eq!(gui.rss_item_list.current_page(), 0);
-        assert!(gui.is_dirty());
+            assert_eq!(gui.current_page(), 0);
+            assert!(!gui.is_dirty());
+        });
     }
 }

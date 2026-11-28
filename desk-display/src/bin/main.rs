@@ -8,9 +8,11 @@
 #![deny(clippy::large_stack_frames)]
 
 use defmt::info;
-use desk_display::{state::FRAME_BUFFERS, wifi::wifi_start_task};
+use desk_display::{
+    state::{AppState, FRAME_BUFFERS, RSS_UPDATES},
+    wifi::wifi_start_task,
+};
 use embassy_executor::Spawner;
-use embassy_time::{Duration, Timer};
 use esp_hal::clock::CpuClock;
 use esp_hal::timer::timg::TimerGroup;
 use gui::GuiController;
@@ -49,9 +51,17 @@ async fn main(spawner: Spawner) -> ! {
 
     info!("Embassy initialized!");
 
+    let app_state = AppState::new();
+    let mut gui_controller = GuiController::new(&app_state);
+    gui_controller.draw(&FRAME_BUFFERS).await.unwrap();
+
     spawner.spawn(wifi_start_task(spawner, peripherals.WIFI).unwrap());
 
     loop {
-        Timer::after(Duration::from_secs(1)).await;
+        let update = RSS_UPDATES.receive().await;
+        if app_state.apply_rss_update(update) {
+            gui_controller.invalidate();
+            gui_controller.draw(&FRAME_BUFFERS).await.unwrap();
+        }
     }
 }

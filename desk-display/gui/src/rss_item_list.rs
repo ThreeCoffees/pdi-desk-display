@@ -59,7 +59,12 @@ impl<'a> RssItemList<'a> {
     /// Replaces the displayed items and clamps the current page to the new page count.
     pub fn set_items(&mut self, items: &'a [RssItem]) {
         self.items = items;
-        self.current_page = self.current_page.min(self.page_count().saturating_sub(1));
+        self.set_current_page(self.current_page);
+    }
+
+    /// Selects a page, clamping it to the current item count.
+    pub fn set_current_page(&mut self, page: usize) {
+        self.current_page = page.min(self.page_count().saturating_sub(1));
     }
 
     pub fn visible_items(&self) -> &[RssItem] {

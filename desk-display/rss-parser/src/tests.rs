@@ -1,5 +1,5 @@
 use crate::parser::{RssParser, parse};
-use crate::types::{ParseError, PubDate};
+use crate::types::{MAX_ITEMS, ParseError, PubDate};
 
 const SIMPLE_FEED: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
@@ -31,6 +31,23 @@ fn parses_simple_feed() {
     assert_eq!(feed.link.as_str(), "https://example.com");
     assert_eq!(feed.language.as_str(), "en-us");
     assert_eq!(feed.items.len(), 2);
+}
+
+#[test]
+fn limits_feed_items_to_fixed_storage_capacity() {
+    let xml = r#"<rss><channel>
+      <item><title>1</title></item>
+      <item><title>2</title></item>
+      <item><title>3</title></item>
+      <item><title>4</title></item>
+      <item><title>5</title></item>
+      <item><title>6</title></item>
+    </channel></rss>"#;
+
+    let feed = parse(xml).expect("should parse");
+
+    assert_eq!(feed.items.len(), MAX_ITEMS);
+    assert_eq!(feed.items[MAX_ITEMS - 1].title.as_str(), "5");
 }
 
 #[test]

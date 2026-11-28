@@ -18,8 +18,8 @@ struct ExampleAppState<'a> {
 }
 
 impl AppState for ExampleAppState<'_> {
-    fn rss_items(&self) -> &[RssItem] {
-        self.rss_items
+    fn with_rss_items(&self, callback: &mut dyn FnMut(&[RssItem])) {
+        callback(self.rss_items);
     }
 }
 

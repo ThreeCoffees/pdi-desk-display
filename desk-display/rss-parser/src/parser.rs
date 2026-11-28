@@ -187,7 +187,7 @@ impl RssParser {
         }
     }
 
-    pub fn finish(&mut self) -> Result<RssFeed, ParseError> {
+    pub fn finish(self) -> Result<RssFeed, ParseError> {
         if let Some(err) = self.error {
             return Err(err);
         }
@@ -201,10 +201,10 @@ impl RssParser {
         }
 
         Ok(RssFeed {
-            title: self.feed_title.clone(),
-            link: self.feed_link.clone(),
-            language: self.feed_language.clone(),
-            items: self.items.clone(),
+            title: self.feed_title,
+            link: self.feed_link,
+            language: self.feed_language,
+            items: self.items,
         })
     }
 

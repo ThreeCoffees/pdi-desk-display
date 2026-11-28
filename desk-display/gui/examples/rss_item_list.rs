@@ -4,7 +4,16 @@ use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind},
     terminal,
 };
-use embedded_graphics::prelude::*;
+use embedded_graphics::{
+    mono_font::{MonoTextStyle, ascii::FONT_6X10},
+    pixelcolor::BinaryColor,
+    prelude::*,
+    primitives::{PrimitiveStyle, Rectangle},
+    text::{
+        Baseline, Text,
+        renderer::{CharacterStyle, TextRenderer},
+    },
+};
 use framebuffer::{DoubleBuffer, PORTRAIT_HEIGHT, PORTRAIT_WIDTH};
 use futures::executor::block_on;
 use gui::{PageNavigationEvent, RssItemList, RssItemListConfig};
@@ -122,6 +131,36 @@ fn redraw(list: &RssItemList<'_>) {
             back_buffer.clear(0xFF);
             list.draw_to(&mut *back_buffer, Point::zero())
                 .expect("drawing RSS items to the framebuffer cannot fail");
+            let page_count = list.page_count();
+            let current_page = if page_count == 0 {
+                0
+            } else {
+                list.current_page() + 1
+            };
+            let pagination = format!("{current_page}/{page_count}");
+            let mut text_style = MonoTextStyle::new(&FONT_6X10, BinaryColor::On);
+            text_style.set_background_color(Some(BinaryColor::Off));
+            let text_size = text_style
+                .measure_string(&pagination, Point::zero(), Baseline::Bottom)
+                .bounding_box
+                .size;
+            let text_position = Point::new(
+                PORTRAIT_WIDTH as i32 - 10 - text_size.width as i32,
+                PORTRAIT_HEIGHT as i32 - 10,
+            );
+            let text_bounds = text_style
+                .measure_string(&pagination, text_position, Baseline::Bottom)
+                .bounding_box;
+            Rectangle::new(
+                Point::new(text_bounds.top_left.x - 5, text_bounds.top_left.y - 5),
+                Size::new(text_size.width + 10, text_size.height + 10),
+            )
+            .into_styled(PrimitiveStyle::with_fill(BinaryColor::Off))
+            .draw(&mut *back_buffer)
+            .expect("drawing pagination background to the framebuffer cannot fail");
+            Text::with_baseline(&pagination, text_position, text_style, Baseline::Bottom)
+                .draw(&mut *back_buffer)
+                .expect("drawing pagination status to the framebuffer cannot fail");
         }
 
         FRAME_BUFFERS.commit().await;

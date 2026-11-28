@@ -38,6 +38,11 @@ def decode_framebuffer(data: bytes, width: int, height: int):
 
 
 class EpaperViewer:
+    ENDPOINTS = {
+        "Board": "http://192.168.2.1:8080/display",
+        "Host": "http://127.0.0.1:8081/display",
+    }
+
     def __init__(self, root):
         self.root = root
         self.root.title("E-paper Viewer")
@@ -47,31 +52,48 @@ class EpaperViewer:
         self.width = tk.StringVar(value="800")
         self.height = tk.StringVar(value="480")
         self.status = tk.StringVar(value="Ready")
+        self.endpoint_mode = tk.StringVar(value="Board")
 
         controls = ttk.Frame(root, padding=10)
         controls.pack(fill="x")
 
-        ttk.Label(controls, text="Endpoint:").grid(row=0, column=0)
-        ttk.Entry(
-            controls, textvariable=self.url, width=45
-        ).grid(row=0, column=1, columnspan=4, sticky="ew", padx=5)
+        ttk.Label(controls, text="Target:").grid(row=0, column=0)
+        self.endpoint_selector = ttk.Combobox(
+            controls,
+            textvariable=self.endpoint_mode,
+            values=("Board", "Host", "Custom"),
+            state="readonly",
+            width=12,
+        )
+        self.endpoint_selector.grid(row=0, column=1, sticky="w", padx=5)
+        self.endpoint_selector.bind(
+            "<<ComboboxSelected>>", self.select_endpoint
+        )
 
-        ttk.Label(controls, text="Width:").grid(row=1, column=0, pady=10)
+        ttk.Label(controls, text="Endpoint:").grid(row=1, column=0, pady=10)
+        self.endpoint_entry = ttk.Entry(
+            controls, textvariable=self.url, width=45, state="disabled"
+        )
+        self.endpoint_entry.grid(
+            row=1, column=1, columnspan=4, sticky="ew", padx=5
+        )
+
+        ttk.Label(controls, text="Width:").grid(row=2, column=0, pady=10)
         ttk.Entry(
             controls, textvariable=self.width, width=8
-        ).grid(row=1, column=1, sticky="w")
+        ).grid(row=2, column=1, sticky="w")
 
-        ttk.Label(controls, text="Height:").grid(row=1, column=2)
+        ttk.Label(controls, text="Height:").grid(row=2, column=2)
         ttk.Entry(
             controls, textvariable=self.height, width=8
-        ).grid(row=1, column=3, sticky="w")
+        ).grid(row=2, column=3, sticky="w")
 
         self.refresh_button = ttk.Button(
             controls,
             text="Refresh screen",
             command=self.refresh
         )
-        self.refresh_button.grid(row=1, column=4, padx=10)
+        self.refresh_button.grid(row=2, column=4, padx=10)
 
         controls.columnconfigure(1, weight=1)
 
@@ -107,6 +129,16 @@ class EpaperViewer:
 
         self.image = None
         self.image_item = None
+
+    def select_endpoint(self, _event=None):
+        mode = self.endpoint_mode.get()
+        if mode in self.ENDPOINTS:
+            self.url.set(self.ENDPOINTS[mode])
+            entry_state = "disabled"
+        else:
+            entry_state = "normal"
+
+        self.endpoint_entry.configure(state=entry_state)
 
     def refresh(self):
         try:

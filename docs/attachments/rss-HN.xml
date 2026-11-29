@@ -1,0 +1,36 @@
+<rss version="2.0">
+	<channel>
+		<title>Hacker News</title>
+		<link>https://news.ycombinator.com/</link>
+		<description>Links for the intellectually curious, ranked by readers.</description>
+		<item>
+			<title>Attention Kmart shoppers – music played over the store PA</title>
+			<link>https://www.attentionshoppers.net/</link>
+			<pubDate>Sun, 29 Nov 2026 02:24:23 +0000</pubDate>
+			<comments>https://news.ycombinator.com/item?id=50684400</comments>
+			<description><![CDATA[<a href="https://news.ycombinator.com/item?id=50684400">Comments</a>]]></description>
+		</item>
+		<item>
+			<title>FP64 Is All You Want, INT8 Is All You Need, FP4&#x2F;6&#x2F;8 Is All You Have</title>
+			<link>https://arxiv.org/abs/2609.37693</link>
+			<pubDate>Sun, 29 Nov 2026 06:58:25 +0000</pubDate>
+			<comments>https://news.ycombinator.com/item?id=50685643</comments>
+			<description><![CDATA[<a href="https://news.ycombinator.com/item?id=50685643">Comments</a>]]></description>
+		</item>
+		<item>
+			<title>&#x27;Enormous fear&#x27;: Scientist shares arrest by ICE despite pristine paper trail</title>
+			<link>https://www.science.org/content/article/enormous-fear-scientist-shares-arrest-ice-despite-pristine-paper-trail</link>
+			<pubDate>Sun, 29 Nov 2026 08:41:43 +0000</pubDate>
+			<comments>https://news.ycombinator.com/item?id=50686093</comments>
+			<description><![CDATA[<a href="https://news.ycombinator.com/item?id=50686093">Comments</a>]]></description>
+		</item>
+		<item>
+			<title>The M-Vave FM-1 FM Synthesizer and the Success of Open Source</title>
+			<link>https://www.hashbangcode.com/article/m-vave-fm-1-fm-synthesizer-and-success-open-source</link>
+			<pubDate>Tue, 24 Nov 2026 15:43:52 +0000</pubDate>
+			<comments>https://news.ycombinator.com/item?id=50629853</comments>
+			<description><![CDATA[<a href="https://news.ycombinator.com/item?id=50629853">Comments</a>]]></description>
+		</item>
+		<!-- ... -->
+	</channel>
+</rss>

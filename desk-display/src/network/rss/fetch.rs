@@ -2,15 +2,14 @@ use core::str;
 
 use defmt::{debug, error, info};
 use embassy_net::{Stack, dns::DnsSocket, tcp::client::TcpClient};
-use heapless::Vec;
 use reqwless::{
     client::{HttpClient, TlsConfig, TlsVerify},
     request::Method,
 };
 use rss_parser::parser::RssParser;
-use rss_parser::types::{MAX_ITEMS, RssItem};
 use static_cell::StaticCell;
 
+use crate::app::events::RssSnapshot;
 use crate::network::wifi::tcp_client_state;
 use crate::settings::rss::RSS_SETTINGS;
 
@@ -21,7 +20,6 @@ pub(super) struct RssBuffers {
     rx_buffer: [u8; RX_BUFFER_SIZE],
     tls_rx_buffer: [u8; TLS_BUFFER_SIZE],
     tls_tx_buffer: [u8; TLS_BUFFER_SIZE],
-    staged_items: Vec<RssItem, MAX_ITEMS>,
 }
 
 impl RssBuffers {
@@ -30,12 +28,7 @@ impl RssBuffers {
             rx_buffer: [0; RX_BUFFER_SIZE],
             tls_rx_buffer: [0; TLS_BUFFER_SIZE],
             tls_tx_buffer: [0; TLS_BUFFER_SIZE],
-            staged_items: Vec::new(),
         }
-    }
-
-    pub(super) fn items(&self) -> &[RssItem] {
-        self.staged_items.as_slice()
     }
 }
 
@@ -45,33 +38,35 @@ pub(super) fn init_buffers() -> &'static mut RssBuffers {
     RSS_BUFFERS.init_with(RssBuffers::new)
 }
 
-pub(super) async fn fetch_rss_feeds(sta_stack: Stack<'static>, buffers: &mut RssBuffers) -> bool {
-    buffers.staged_items.clear();
-
+pub(super) async fn fetch_rss_feeds(
+    sta_stack: Stack<'static>,
+    buffers: &mut RssBuffers,
+) -> Option<RssSnapshot> {
     if !is_station_ready(&sta_stack) {
         debug!("Station is not connected; skipping RSS fetch");
-        return false;
+        return None;
     }
 
     let feeds = RSS_SETTINGS.get_rss_feeds();
 
     if feeds.is_empty() {
         debug!("No RSS feeds configured");
-        return false;
+        return None;
     }
 
     let tcp_client = TcpClient::new(sta_stack, unsafe { tcp_client_state() });
 
     let dns_client = DnsSocket::new(sta_stack);
     let mut refresh_succeeded = true;
+    let mut staged_items = RssSnapshot::new();
 
     for url in feeds.iter() {
-        if !fetch_single_feed(url, &tcp_client, &dns_client, buffers).await {
+        if !fetch_single_feed(url, &tcp_client, &dns_client, buffers, &mut staged_items).await {
             refresh_succeeded = false;
         }
     }
 
-    refresh_succeeded
+    refresh_succeeded.then_some(staged_items)
 }
 
 fn is_station_ready(sta_stack: &Stack<'static>) -> bool {
@@ -83,6 +78,7 @@ async fn fetch_single_feed(
     tcp_client: &TcpClient<'_, 1, 1500, 1500>,
     dns_client: &DnsSocket<'_>,
     buffers: &mut RssBuffers,
+    staged_items: &mut RssSnapshot,
 ) -> bool {
     info!("Fetching RSS feed: {}", url);
 
@@ -132,7 +128,7 @@ async fn fetch_single_feed(
             );
             for item in feed.items {
                 info!("  - {}", item.title.as_str());
-                let _ = buffers.staged_items.push(item);
+                let _ = staged_items.push(item);
             }
             true
         }

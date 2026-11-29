@@ -3,7 +3,7 @@ use std::{io, thread};
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use framebuffer::DoubleBuffer;
 use futures::executor::block_on;
-use gui::{AppState, GuiController, GuiEvent, PageNavigationEvent};
+use gui::{GuiController, GuiEvent, PageNavigationEvent};
 use rss_parser::types::RssItem;
 
 #[path = "utils/mod.rs"]
@@ -12,16 +12,6 @@ mod utils;
 use utils::{display_server, raw_mode::RawMode, sample_item::sample_item};
 
 static FRAME_BUFFERS: DoubleBuffer = DoubleBuffer::new(0xFF);
-
-struct ExampleAppState<'a> {
-    rss_items: &'a [RssItem],
-}
-
-impl AppState for ExampleAppState<'_> {
-    fn with_rss_items(&self, callback: &mut dyn FnMut(&[RssItem])) {
-        callback(self.rss_items);
-    }
-}
 
 fn main() -> io::Result<()> {
     let items = [
@@ -61,10 +51,9 @@ fn main() -> io::Result<()> {
             (2026, 11, 24),
         ),
     ];
-    let app_state = ExampleAppState { rss_items: &items };
-    let mut controller = GuiController::new(&app_state);
+    let mut controller = GuiController::new();
 
-    redraw(&mut controller);
+    redraw(&mut controller, &items);
     thread::spawn(|| {
         if let Err(error) = display_server::serve(&FRAME_BUFFERS) {
             eprintln!("Display server stopped: {error}");
@@ -91,14 +80,14 @@ fn main() -> io::Result<()> {
             _ => continue,
         };
 
-        controller.handle_event(gui_event);
-        redraw(&mut controller);
+        controller.handle_event(gui_event, &items);
+        redraw(&mut controller, &items);
     }
 
     Ok(())
 }
 
-fn redraw(controller: &mut GuiController<'_>) {
-    block_on(controller.draw(&FRAME_BUFFERS))
+fn redraw(controller: &mut GuiController, rss_items: &[RssItem]) {
+    block_on(controller.draw(&FRAME_BUFFERS, rss_items))
         .expect("drawing the active GUI view to the framebuffer cannot fail");
 }

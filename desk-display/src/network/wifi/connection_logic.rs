@@ -9,6 +9,10 @@ use crate::settings::wifi::{WIFI_SETTINGS, WifiCredentials};
 
 use super::{WIFI_PASSWORD, WIFI_SSID};
 
+const MAX_CONNECTION_ATTEMPTS: usize = 5;
+const CONNECTION_ATTEMPT_DELAY: Duration = Duration::from_secs(5);
+const CONNECTION_RETRY_DELAY: Duration = Duration::from_secs(15 * 60);
+
 pub async fn run(controller: &mut WifiController<'static>) {
     info!("Start connection task");
 
@@ -28,24 +32,42 @@ pub async fn run(controller: &mut WifiController<'static>) {
 }
 
 async fn connect_station(controller: &mut WifiController<'static>) {
+    let mut failed_attempts = 0;
+
     loop {
         if let Err(error) = controller.connect_async().await {
             info!("Failed to connect to Wi-Fi: {:?}", error);
 
-            handle_connection_retry(controller).await;
+            failed_attempts += 1;
+            let retry_delay = if failed_attempts >= MAX_CONNECTION_ATTEMPTS {
+                CONNECTION_RETRY_DELAY
+            } else {
+                CONNECTION_ATTEMPT_DELAY
+            };
+
+            if handle_connection_retry(controller, retry_delay).await
+                || failed_attempts >= MAX_CONNECTION_ATTEMPTS
+            {
+                failed_attempts = 0;
+            }
+
             continue;
         }
 
+        failed_attempts = 0;
         info!("Wi-Fi connected");
 
         wait_for_connection_event(controller).await;
     }
 }
 
-async fn handle_connection_retry(controller: &mut WifiController<'static>) -> bool {
+async fn handle_connection_retry(
+    controller: &mut WifiController<'static>,
+    retry_delay: Duration,
+) -> bool {
     match select(
         WIFI_SETTINGS.receive_credentials(),
-        Timer::after(Duration::from_secs(5)),
+        Timer::after(retry_delay),
     )
     .await
     {

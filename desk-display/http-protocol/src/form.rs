@@ -84,3 +84,53 @@ pub fn is_urlencoded_form(headers: &str) -> bool {
             })
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use heapless::Vec;
+
+    use super::{get_form_value, is_urlencoded_form};
+
+    #[test]
+    fn decodes_plus_and_percent_escapes() {
+        let mut output = Vec::<u8, 128>::new();
+        assert_eq!(
+            get_form_value(b"field=hello+world%2Byes", "field", &mut output),
+            Some("hello world+yes")
+        );
+    }
+
+    #[test]
+    fn rejects_malformed_escapes_invalid_utf8_and_overflow() {
+        let mut output = Vec::<u8, 128>::new();
+
+        for body in [b"field=%".as_slice(), b"field=%G0", b"field=%FF"] {
+            assert_eq!(get_form_value(body, "field", &mut output), None);
+        }
+
+        let mut body = Vec::<u8, 256>::new();
+        body.extend_from_slice(b"field=").unwrap();
+        body.extend_from_slice(&[b'x'; 129]).unwrap();
+        assert_eq!(get_form_value(&body, "field", &mut output), None);
+    }
+
+    #[test]
+    fn first_duplicate_key_is_used_and_missing_keys_return_none() {
+        let mut output = Vec::<u8, 128>::new();
+        assert_eq!(
+            get_form_value(b"field=first&field=second", "field", &mut output),
+            Some("first")
+        );
+        assert_eq!(get_form_value(b"other=value", "field", &mut output), None);
+    }
+
+    #[test]
+    fn recognizes_urlencoded_content_type_case_and_parameters() {
+        assert!(is_urlencoded_form(
+            "POST / HTTP/1.1\r\ncOnTeNt-TyPe: Application/X-Www-Form-Urlencoded; charset=UTF-8\r\n"
+        ));
+        assert!(!is_urlencoded_form(
+            "POST / HTTP/1.1\r\nContent-Type: application/json\r\n"
+        ));
+    }
+}

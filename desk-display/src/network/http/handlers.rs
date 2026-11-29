@@ -3,11 +3,9 @@ use embedded_io_async::Write as AsyncWrite;
 use framebuffer::DoubleBuffer;
 use heapless::Vec;
 
-use super::{
-    form::{get_form_value, is_urlencoded_form},
-    response::{send_redirect, send_response},
-};
+use http_protocol::form::{get_form_value, is_urlencoded_form};
 use crate::settings::{rss::RssSettings, wifi::WifiSettings};
+use http_protocol::response::{send_redirect, send_response};
 
 pub async fn handle_rss_get<S>(socket: &mut S, settings: &RssSettings) -> Result<(), S::Error>
 where

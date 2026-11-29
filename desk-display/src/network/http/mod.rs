@@ -3,16 +3,12 @@ use embassy_net::{Stack, tcp::TcpSocket};
 use embassy_time::Duration;
 use embedded_io_async::{Read as AsyncRead, Write as AsyncWrite};
 use framebuffer::DoubleBuffer;
+use http_protocol::request::read_request;
+use http_protocol::response::send_response;
 
 use crate::settings::{rss::RssSettings, wifi::WifiSettings};
 
-mod form;
 mod handlers;
-mod request;
-mod response;
-
-use request::read_request;
-use response::send_response;
 
 const CONFIG_HTML: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/web/config.html"));
 

@@ -665,6 +665,7 @@ dependencies = [
  "framebuffer",
  "gui",
  "heapless 0.8.0",
+ "http-protocol",
  "leasehund",
  "panic-rtt-target",
  "portable-atomic",
@@ -2015,6 +2016,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e"
 dependencies = [
  "digest 0.10.7",
+]
+
+[[package]]
+name = "http-protocol"
+version = "0.1.0"
+dependencies = [
+ "embedded-io-async 0.7.0",
+ "futures",
+ "heapless 0.8.0",
 ]
 
 [[package]]

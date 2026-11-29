@@ -6,6 +6,10 @@ use gui::AppState as GuiAppState;
 use heapless::Vec;
 use rss_parser::types::{MAX_ITEMS, RssItem};
 
+#[allow(
+    clippy::large_enum_variant,
+    reason = "RSS items stay inline to avoid heap allocation on the embedded target"
+)]
 pub enum RssUpdate {
     Begin,
     Item(RssItem),
@@ -37,6 +41,12 @@ impl AppState {
             }
             RssUpdate::Complete => true,
         }
+    }
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

@@ -177,7 +177,7 @@ fn parse_ipv4(s: &str) -> Ipv4Addr {
             octets[idx] = val;
             idx += 1;
             val = 0;
-        } else if b >= b'0' && b <= b'9' {
+        } else if b.is_ascii_digit() {
             val = val * 10 + (b - b'0');
         } else {
             valid = false;

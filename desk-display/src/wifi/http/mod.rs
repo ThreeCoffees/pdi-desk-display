@@ -69,12 +69,17 @@ pub async fn serve(ap_stack: Stack<'static>) {
     socket.set_timeout(Some(Duration::from_secs(10)));
 
     loop {
-        socket
+        if socket
             .accept(embassy_net::IpListenEndpoint {
                 addr: None,
                 port: 8080,
             })
-            .await;
+            .await
+            .is_err()
+        {
+            error!("HTTP socket accept failed");
+            continue;
+        }
 
         if let Err(err) = handle_http_connection(&mut socket).await {
             error!("{}", err);

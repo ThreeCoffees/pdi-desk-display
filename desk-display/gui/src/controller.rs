@@ -1,13 +1,15 @@
 use core::convert::Infallible;
+use core::fmt::Write as _;
 
 use embedded_graphics::{
     mono_font::{MonoTextStyle, ascii::FONT_6X10},
     pixelcolor::BinaryColor,
     prelude::*,
     primitives::{PrimitiveStyle, Rectangle},
-    text::{Baseline, Text},
+    text::{Baseline, Text, renderer::TextRenderer},
 };
 use framebuffer::{DoubleBuffer, PORTRAIT_HEIGHT, PORTRAIT_WIDTH};
+use heapless::String;
 use rss_parser::types::RssItem;
 
 use crate::{PageNavigationEvent, RssItemList, RssItemListConfig};
@@ -131,6 +133,13 @@ impl<'a> GuiController<'a> {
                         let list = Self::rss_item_list(items, current_page);
                         current_page = list.current_page();
                         draw_result = list.draw_to(&mut *back_buffer, Point::zero());
+                        if draw_result.is_ok() {
+                            draw_result = Self::draw_page_indicator(
+                                &mut *back_buffer,
+                                list.current_page(),
+                                list.page_count(),
+                            );
+                        }
                     });
                     self.current_page = current_page;
                     draw_result?;
@@ -153,6 +162,42 @@ impl<'a> GuiController<'a> {
             .draw(target)?;
 
         Ok(())
+    }
+
+    fn draw_page_indicator<T>(
+        target: &mut T,
+        current_page: usize,
+        page_count: usize,
+    ) -> Result<(), T::Error>
+    where
+        T: DrawTarget<Color = BinaryColor>,
+    {
+        let mut text = String::<48>::new();
+        let current_page = if page_count == 0 { 0 } else { current_page + 1 };
+        let _ = write!(text, "{current_page}/{page_count}");
+        let text_style = MonoTextStyle::new(&FONT_6X10, BinaryColor::On);
+        let text_size = text_style
+            .measure_string(text.as_str(), Point::zero(), Baseline::Bottom)
+            .bounding_box
+            .size;
+        let text_position = Point::new(
+            PORTRAIT_WIDTH as i32 - 10 - text_size.width as i32,
+            PORTRAIT_HEIGHT as i32 - 10,
+        );
+        let text_bounds = text_style
+            .measure_string(text.as_str(), text_position, Baseline::Bottom)
+            .bounding_box;
+
+        Rectangle::new(
+            Point::new(text_bounds.top_left.x - 5, text_bounds.top_left.y - 5),
+            Size::new(text_size.width + 10, text_size.height + 10),
+        )
+        .into_styled(PrimitiveStyle::with_fill(BinaryColor::Off))
+        .draw(target)?;
+
+        Text::with_baseline(text.as_str(), text_position, text_style, Baseline::Bottom)
+            .draw(target)
+            .map(|_| ())
     }
 
     fn clear_frame<T>(&self, target: &mut T) -> Result<(), T::Error>

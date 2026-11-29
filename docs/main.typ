@@ -1,7 +1,7 @@
 // Plik z treścią pracy. Szablon znajduje się w osobnym pliku template.typ.
 #import "template.typ": thesis, appendix, thesis-bibliography, chapter-author
 
-#let placeholder(body) = {
+#let todo(body) = {
   context {
     let x = here().position().x
     box(width: 0pt, height: 0pt, place(
@@ -27,14 +27,14 @@
   title-page: image("StronaTytulowa_197637.pdf", width: 100%),  // strona z portalu Moja PG
 
   abstract-pl: [
-    #placeholder([
+    #todo([
     Streszczenie powinno zawierać określenie problemu naukowego lub praktycznego,
     cel i zakres pracy, zastosowane metody badań, wyniki i najważniejsze wnioski.
     ])
   ],
   // keywords-pl: ("słowo 1", "słowo 2"),
   abstract-en: [
-    #placeholder([
+    #todo([
     The abstract should define the problem, the aim and scope of the thesis,
     the research methods, the findings and the most important conclusions.
     ])
@@ -44,7 +44,6 @@
   symbols: (
     ([ESP32], [rodzina mikrokontrolerów firmy Espressif]),
     ([EPD], [Electrophoretic display - wyświetlacz elektroforetyczny]),
-
   ),
 )
 
@@ -73,7 +72,7 @@ Planowane zadania do wykonania:
 - Wytworzenie aplikacji pozwalającej na konfigurowanie kanałów RSS z których pobierane będą informacje.
 - Testy opracowanego rozwiązania.
 
-Osiągnięte zostały #placeholder([x `out of` 7]) z zamierzonych celów.
+Osiągnięte zostały #todo([x `out of` 7]) z zamierzonych celów.
 
 // Kolejne rozdziały rozpoczynają się od krótkiego wprowadzenia, po czym szczegółowo charakteryzuje się poszczególne problemy, ich rozwiązanie i obliczenia. Należy zwrócić uwagę, by nie występowały powtórzenia tych samych treści w różnych fragmentach pracy.
 = Przegląd technologii
@@ -102,7 +101,7 @@ Istnieje wiele technologii wyświetlaczy imitujących papier, jednak projekt sku
 
 W medium komórki EPD zawieszone są cząsteczki tuszu - białego oraz czarnego w przypadku wyświetlaczy dwukolorowych. Z dwóch stron komórki znajdują się elektrody. Jedna umieszczona jest od strony urządzenia. Druga jest przezroczysta i znajduje się od strony odbiorcy. To, która elektroda jest katodą, a która anodą, zależy od zastosowanego tuszu i tego, w jaki sposób ten przejawia zjawisko elektroforezy. Przykładowy schemat budowy komórki elektroforetycznej o dwóch kolorach przedstawia @electrophoretic-bw-schema.
 
-#figure([#placeholder([Schemat piksela elektroforetycznego])],
+#figure([#todo([Schemat piksela elektroforetycznego])],
   caption: [Schemat piksela elektroforetycznego]
 )<electrophoretic-bw-schema>
 
@@ -110,46 +109,85 @@ Elektroforeza polega na tym, że pod wpływem różnych napięć pomiędzy elekt
 
 ==== Korzystanie z EPD
 
-#placeholder([Ta sekcja bardziej pasowałaby w rozdziale o implementacji])
+#todo([Ta sekcja bardziej pasowałaby w rozdziale o implementacji])
 
 = Osiągnięte rezultaty
 == Konfiguracja
 == Użycie
 
 = Wykorzystane technologie
+
+== Płytka prototypowa
+
+
+
 == Rust na ESP32
 
 @implrust
 
-== WiFi, HTTP, DHCP
+== Stos sieciowy
 
 Urządzenie łączy się bezprzewodowo na dwa sposoby. Pierwszy łączy płytkę z urządzeniem do konfiguracji ustawień użytkownika. Drugi sposób płytka wykorzystuje autonomicznie, po zakończonej konfiguracji, do pobierania zasobów z sieci Internet. Oba połączenia są bezprzewodowe z użyciem WiFi.
 
 Przed konfiguracją płytka nie jest jeszcze połączona z żadną zewnętrzną siecią. Interfejs fizyczny urządzenia nie jest wyposażony w klawiaturę, więc wpisanie doń ustawień bezpośrednio nie jest wykonalne w prosty do użytkowania sposób. Rozsądnym wymaganiem jest to, aby konfiguracja powinna odbywać się za pomocą klawiatury. Rozważone zostały następujące rozwiązania:
 
-- Protokół *TELNET* #placeholder([jest do niczego i do bani ale za to jest prosty i do bani])
-- Bluetooth. #placeholder([])
+- Protokół *TELNET* #todo([jest do niczego i do bani ale za to jest prosty i do bani])
+- Bluetooth. #todo([])
 - Do konfiguracji został wybrany *Access Point (AP) WiFi*. Wybór mikrokontrolera był podyktowany m.in. właśnie możliwością eksponowania własnej sieci WiFi. Ponadto upraszcza architekturę projektu, ponieważ połączenie jako klient WiFi jest również wymaganiem już po zakończonej konfiguracji. 
 
 Płytka serwuje AP o znanym SSID (`desk_display`) oraz haśle. Użytkownik konfiguruje płytkę używając dowolnego urządzenia wyposażonego w przeglądarkę internetową i możliwość połączenia z WiFi. Po połączeniu urządzenie konfigurujące jest w sieci lokalnej mikrokontrolera. Mikrokontroler ma w niej przypisany na stałe znany adres IP `192.168.2.1`. Na standardowym porcie protokołu HTTP (HyperText Transfer Protocol) o numerze `80` serwuje stronę konfiguracyjną. Zrzut ekranu przeglądarki na stronie konfiguracyjnej znajduje się poniżej (@config-screenshot).
 
-#figure([#placeholder([Zrzut ekranu strony konfiguracyjnej])],
+#figure([#todo([Zrzut ekranu strony konfiguracyjnej])],
   caption: [Zrzut ekranu strony konfiguracyjnej]
 )<config-screenshot>
 
 W formularzach HTML znajdujących się na stronie można skonfigurować następujące parametry:
-#placeholder([
+#todo([
 - dupa 
 - cyce
 - wadowice
 ])
 
-Wypełnione formularze są wysyłane metodą POST protokołu HTTP na mikrokontroler, który w rezultacie aktualizuje swoją konfigurację. Użytkownik może zweryfikować poprawność konfiguracji. Połączenie z WiFi można sprawdzić przyciskiem "Test board's Internet connection". Pozyskiwanie syndykatów RSS można sprawdzić #placeholder([w inny sposób]).
+Wypełnione formularze są wysyłane metodą POST protokołu HTTP na mikrokontroler, który w rezultacie aktualizuje swoją konfigurację. Użytkownik może zweryfikować poprawność konfiguracji. Połączenie z WiFi można sprawdzić przyciskiem "Test board's Internet connection". Pozyskiwanie kanałów RSS można sprawdzić #todo([w inny sposób]).
 
-Strona konfiguracyjna jest zbudowana w technologii Webowej z użyciem języków HTML, CSS oraz JavaScript.
+Strona konfiguracyjna jest zbudowana w technologii Webowej z użyciem języków HTML, CSS oraz JavaScript. #todo([])
+
+Połączenie z płytką na tym etapie jest możliwe, ale niewygodne - zwłaszcza z komputera z systemem Windows. Problemem jest brak adresu IP przypisanego do komputera w sieci płytki. Przez pewien czas, podczas rozwoju projektu, sposobem radzenia sobie z tym preblemem było manualne przypisanie stałego adresu na komputerze. To rozwiązanie było akceptowalne na komputerze deweloperskim z Linuxem, na którym można łatwo ustawić osobny adres statyczny dla każdej sieci - jednak Windows wymagał każdorazowego wejścia do głęboko zagnieżdżonego menu ustawień, zarówno przy łączeniu się z siecią lokalną płytki, jak i z routerem sieci Internet - żeby _wyłączyć_ adresowanie statyczne. Ten proces uprzykrzał proces rozwoju oprogramowania i nie był akceptowalnym stanem funkcjonalności, więc zaimplementowano na płytce serwer DHCP, automatycznie przypisujący adres IP do klientów AP.
+
+Konfigurację serwera DHCP przyjęto za  
+
+#todo([Jak skonfigurowano DHCP? Jaka jest przestrzeń adresowa dla klienta?])
 
 == Wyświetlacz e-papierowy
-== RSS
+
+== Warstwa aplikacji
+
+Na najwyższej warstwie stosu technologicznego znajdują się zastosowania naszego rozwiązania. Docelowo wyświetlacz miał służyć wyświetlaniu wiadomości zaciągniętych z kanałów RSS oraz prognozy pogody z wybranego API (Application Programming Interface), preferowalnie w postaci meteogramów.
+
+=== RSS (Really Simple Syndication)
+
+RSS (Really Simple Syndication) jest to format pliku kanałów internetowych (Web Feeds) utrzymywany przez organizację RSS Advisory Board. @rss-board@wikipedia-web-feeds Advisory Board nie jest upoważniony do wystawiania norm formatu RSS, ale oferuje użytkownikom formatu walidator oraz specyfikacje - zarówno w formacie czytelnym dla ludzi, jak i schemat XML. @rss-specification Inne formaty syndykujące to np. Atom oraz pliki JSON (JavaScript Object Notation).
+
+RSS jest niczym innym jak plikiem XML (według ww. schematu) oferowanym pod pewnym adresem URL domeny, której nowości użytkownik chce śledzić. Użytkownik na swoim docelowym urządzeniu (typowo komputerze osobistym lub smartfonie, w tym przypadku na przedmiocie projektu) kolekcjonuje adresy URL interesujących go kanałów, a program do tego przeznaczony, nazywany m.in. czytnikiem kanałów lub agregatorem, periodycznie odpytuje podane domeny o aktualny stan kanału. Typowe czytniki kanałów są w stanie wykorzystywać metadane zawarte w kanałach żeby je przetwarzać i wyświetlać w sposób ujednolicony i ciągły dla czytającego, np. sortując wpisy ze wszystkich kanałów w kolejności chronologicznej lub flitrując po tym, czy dany wpis nie został już przeczytany.
+
+Przykładowy kanał RSS znajduje się w #todo([załączniku XYZ]). Jest to syndykacja pierwszej strony serwisu Hacker News z dnia #todo([21.37.1996]). Każdy wpis ma tytuł, link do artykułu, datę publikacji, opis i komentarz (dwa ostatnie wskazują na forum dyskusyjne dot. załączonego artykułu).
+
+=== API pogodowe
+
+Zamysłem projektu była możliwość wyświetlania prognozy pogody w postaci meteogramu. Meteogram to sposób prezentacji danych pogodowych na wykresie lub arkuszu złożonym z kilku wykresów. Wydruk przykładowego meteogramu z serwisu Meteo ICM Uniwersytetu Warszawskiego znajduje się poniżej. (@przykładowy-meteogram) Na wykresie meteogramu oś pozioma stanowi wymiar czasu, a w osi pionowej zamieszczane są wielkości analogiczne do prognozowanych atrybutów pogody. Konwencjonalnie na wykresie linią ciągłą reprezentowana jest temperatura powietrza, a słupkami pionowymi prognozowane opady. 
+#todo([TEN METEOGRAM NIE PROGNOZUJE OPADÓW LOL]) 
+#todo([Czy nie lepiej będzie dać meteogram jako załącznik?])
+
+Meteo ICM zezwala na nieodpłatne korzystanie z meteogramów w systemach z małymi ekranami. @meteo-faq W ramach projektu zaplanowane było wykorzystanie meteogramów tego serwisu, jednak podczas migracji ze starego systemu na nowy, ICM zmienił zupełnie architekturę strony internetowej i wyłączył swoje API. Przykrą dla nas wiadomość ogłasza strona api.meteo.pl, której zrzut ekranu @api-meteo-screenshot #todo([jak odmieniać przez przypadki]). Data Planowanego ponownego uruchomienia API, początek roku 2027, uniemożliwia zrealizowanie jednego z celów projektu w terminie - przynajmniej za pomocą tej metody. Trzeba było wygenerować własny meteogram.
+
+#figure([#image("figures/Screenshot 2026-11-29 at 14-23-14 API.METEO.PL.png")],
+caption: [Zrzut ekranu strony api.meteo.pl w dniu 29 listopada 2026])<api-meteo-screenshot>
+
+#figure([#image("attachments/meteogram-meteo-ICM.pdf")],
+  caption: [Przykładowy meteogram pozyskany z serwisu Meteo ICM] 
+)<przykładowy-meteogram>
+
+#todo([])
 
 = Architektura rozwiązania
 == Komponent1
@@ -186,5 +224,13 @@ kierunki dalszych prac.
 #bibliography("sources.bib")
 
 #appendix("Tytuł załącznika")[
-  Treść załącznika.
+  Treść załącznika
+]
+
+#appendix("Oświadczenie o użyciu generatywnej sztucznej inteligencji")[
+  #todo([])
+]
+
+#appendix("Przykładowy kanał RSS: Hacker News front page 29.11.2026")[
+  #image("attachments/rss-HN.xml.pdf")
 ]

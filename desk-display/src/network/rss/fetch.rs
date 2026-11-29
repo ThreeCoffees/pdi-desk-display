@@ -1,6 +1,5 @@
 use core::str;
 
-use crate::state::{RSS_UPDATES, RssUpdate};
 use defmt::{debug, error, info};
 use embassy_net::{Stack, dns::DnsSocket, tcp::client::TcpClient};
 use heapless::Vec;
@@ -12,8 +11,8 @@ use rss_parser::parser::RssParser;
 use rss_parser::types::{MAX_ITEMS, RssItem};
 use static_cell::StaticCell;
 
-use super::rss_config::get_rss_feeds;
-use super::tcp_client_state;
+use crate::network::wifi::tcp_client_state;
+use crate::settings::rss::RSS_SETTINGS;
 
 const RX_BUFFER_SIZE: usize = 4096;
 const TLS_BUFFER_SIZE: usize = 16640;
@@ -34,6 +33,10 @@ impl RssBuffers {
             staged_items: Vec::new(),
         }
     }
+
+    pub(super) fn items(&self) -> &[RssItem] {
+        self.staged_items.as_slice()
+    }
 }
 
 static RSS_BUFFERS: StaticCell<RssBuffers> = StaticCell::new();
@@ -42,19 +45,19 @@ pub(super) fn init_buffers() -> &'static mut RssBuffers {
     RSS_BUFFERS.init_with(RssBuffers::new)
 }
 
-pub async fn fetch_rss_feeds(sta_stack: Stack<'static>, buffers: &mut RssBuffers) {
+pub(super) async fn fetch_rss_feeds(sta_stack: Stack<'static>, buffers: &mut RssBuffers) -> bool {
     buffers.staged_items.clear();
 
     if !is_station_ready(&sta_stack) {
         debug!("Station is not connected; skipping RSS fetch");
-        return;
+        return false;
     }
 
-    let feeds = get_rss_feeds();
+    let feeds = RSS_SETTINGS.get_rss_feeds();
 
     if feeds.is_empty() {
         debug!("No RSS feeds configured");
-        return;
+        return false;
     }
 
     let tcp_client = TcpClient::new(sta_stack, unsafe { tcp_client_state() });
@@ -68,13 +71,7 @@ pub async fn fetch_rss_feeds(sta_stack: Stack<'static>, buffers: &mut RssBuffers
         }
     }
 
-    if refresh_succeeded {
-        RSS_UPDATES.send(RssUpdate::Begin).await;
-        for item in buffers.staged_items.iter().cloned() {
-            RSS_UPDATES.send(RssUpdate::Item(item)).await;
-        }
-        RSS_UPDATES.send(RssUpdate::Complete).await;
-    }
+    refresh_succeeded
 }
 
 fn is_station_ready(sta_stack: &Stack<'static>) -> bool {

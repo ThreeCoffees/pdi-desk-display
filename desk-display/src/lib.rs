@@ -1,5 +1,7 @@
 #![no_std]
 
-pub mod wifi;
-pub mod state;
-pub mod buttons;
+pub mod app;
+pub mod display;
+pub mod input;
+pub mod network;
+pub mod settings;

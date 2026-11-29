@@ -6,21 +6,28 @@ use embassy_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
 pub const MAX_URLS: usize = 10;
 pub const MAX_URL_LEN: usize = 128;
 
-pub static RSS_FEEDS: Mutex<CriticalSectionRawMutex, RefCell<RssFeedList>> =
+static RSS_FEEDS: Mutex<CriticalSectionRawMutex, RefCell<RssFeedList>> =
     Mutex::new(RefCell::new(RssFeedList::new()));
 
-pub fn save_rss_feeds(input: &str) -> bool {
-    RSS_FEEDS.lock(|feeds| match feeds.borrow_mut().replace(input) {
-        Ok(()) => true,
-        Err(err) => {
-            error!("Failed to save RSS feeds: {:?}", err);
-            false
-        }
-    })
-}
+#[derive(Clone, Copy, Default)]
+pub struct RssSettings;
 
-pub fn get_rss_feeds() -> RssFeedList {
-    RSS_FEEDS.lock(|feeds| feeds.borrow().clone())
+pub static RSS_SETTINGS: RssSettings = RssSettings;
+
+impl RssSettings {
+    pub fn save_rss_feeds(&self, input: &str) -> bool {
+        RSS_FEEDS.lock(|feeds| match feeds.borrow_mut().replace(input) {
+            Ok(()) => true,
+            Err(err) => {
+                error!("Failed to save RSS feeds: {:?}", err);
+                false
+            }
+        })
+    }
+
+    pub fn get_rss_feeds(&self) -> RssFeedList {
+        RSS_FEEDS.lock(|feeds| feeds.borrow().clone())
+    }
 }
 
 #[derive(Clone, defmt::Format)]
@@ -105,5 +112,11 @@ impl RssFeedList {
 
     pub fn is_empty(&self) -> bool {
         self.count == 0
+    }
+}
+
+impl Default for RssFeedList {
+    fn default() -> Self {
+        Self::new()
     }
 }

@@ -1,19 +1,19 @@
 use defmt::info;
 use embedded_io_async::Write as AsyncWrite;
-use heapless::{String, Vec};
+use framebuffer::DoubleBuffer;
+use heapless::Vec;
 
-use crate::state::FRAME_BUFFERS;
-use crate::wifi::http::form::is_urlencoded_form;
-use crate::wifi::http::response::send_redirect;
-use crate::wifi::http::{form::get_form_value, response::send_response};
-use crate::wifi::rss_config::{get_rss_feeds, save_rss_feeds};
-use crate::wifi::wifi_config::{WIFI_CONFIG, WIFI_CONFIG_CHANNEL, WifiCredentials};
+use super::{
+    form::{get_form_value, is_urlencoded_form},
+    response::{send_redirect, send_response},
+};
+use crate::settings::{rss::RssSettings, wifi::WifiSettings};
 
-pub async fn handle_rss_get<S>(socket: &mut S) -> Result<(), S::Error>
+pub async fn handle_rss_get<S>(socket: &mut S, settings: &RssSettings) -> Result<(), S::Error>
 where
     S: AsyncWrite,
 {
-    let rss_feeds = get_rss_feeds().to_string();
+    let rss_feeds = settings.get_rss_feeds().to_string();
 
     send_response(
         socket,
@@ -24,7 +24,12 @@ where
     .await
 }
 
-pub async fn handle_rss_form<S>(socket: &mut S, headers: &str, body: &[u8]) -> Result<(), S::Error>
+pub async fn handle_rss_form<S>(
+    socket: &mut S,
+    headers: &str,
+    body: &[u8],
+    settings: &RssSettings,
+) -> Result<(), S::Error>
 where
     S: AsyncWrite,
 {
@@ -50,7 +55,7 @@ where
         .await;
     };
 
-    if save_rss_feeds(rss_feeds) {
+    if settings.save_rss_feeds(rss_feeds) {
         send_redirect(socket).await
     } else {
         send_response(
@@ -63,16 +68,11 @@ where
     }
 }
 
-pub async fn handle_wifi_get<S>(socket: &mut S) -> Result<(), S::Error>
+pub async fn handle_wifi_get<S>(socket: &mut S, settings: &WifiSettings) -> Result<(), S::Error>
 where
     S: AsyncWrite,
 {
-    let ssid = WIFI_CONFIG.lock(|config| {
-        config
-            .borrow()
-            .as_ref()
-            .map(|credentials| credentials.ssid.clone())
-    });
+    let ssid = settings.get_ssid();
 
     match ssid {
         Some(ssid) => {
@@ -82,7 +82,12 @@ where
     }
 }
 
-pub async fn handle_wifi_form<S>(socket: &mut S, headers: &str, body: &[u8]) -> Result<(), S::Error>
+pub async fn handle_wifi_form<S>(
+    socket: &mut S,
+    headers: &str,
+    body: &[u8],
+    settings: &WifiSettings,
+) -> Result<(), S::Error>
 where
     S: AsyncWrite,
 {
@@ -104,7 +109,8 @@ where
 
     match (ssid, password) {
         (Some(ssid), Some(password)) => {
-            if save_credentials(ssid, password).await {
+            if settings.set_credentials(ssid, password).await.is_ok() {
+                info!("New wifi credentials set. SSID: {}", ssid);
                 send_redirect(socket).await?
             } else {
                 send_response(
@@ -130,34 +136,11 @@ where
     Ok(())
 }
 
-async fn save_credentials(ssid: &str, password: &str) -> bool {
-    let mut ssid_string = String::<32>::new();
-    let mut password_string = String::<64>::new();
-
-    if ssid_string.push_str(ssid).is_err() || password_string.push_str(password).is_err() {
-        return false;
-    }
-
-    let credentials = WifiCredentials {
-        ssid: ssid_string,
-        password: password_string,
-    };
-
-    WIFI_CONFIG.lock(|config| {
-        config.borrow_mut().replace(credentials.clone());
-    });
-    WIFI_CONFIG_CHANNEL.send(credentials).await;
-
-    info!("New wifi credentials set. SSID: {}", ssid);
-
-    true
-}
-
-pub async fn handle_display_get<S>(socket: &mut S) -> Result<(), S::Error>
+pub async fn handle_display_get<S>(socket: &mut S, display: &DoubleBuffer) -> Result<(), S::Error>
 where
     S: AsyncWrite,
 {
-    let front_buf = FRAME_BUFFERS.read_front().await;
+    let front_buf = display.read_front().await;
 
     send_response(
         socket,

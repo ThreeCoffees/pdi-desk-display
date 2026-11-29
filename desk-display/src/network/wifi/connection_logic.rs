@@ -5,16 +5,15 @@ use esp_radio::wifi::{
     AuthenticationMethodConfig, Config, WifiController, ap::AccessPointConfig, sta::StationConfig,
 };
 
-use crate::wifi::wifi_config::WifiCredentials;
+use crate::settings::wifi::{WIFI_SETTINGS, WifiCredentials};
 
-use super::wifi_config::WIFI_CONFIG_CHANNEL;
-use super::*;
+use super::{WIFI_PASSWORD, WIFI_SSID};
 
 pub async fn run(controller: &mut WifiController<'static>) {
     info!("Start connection task");
 
     loop {
-        let credentials = WIFI_CONFIG_CHANNEL.receive().await;
+        let credentials = WIFI_SETTINGS.receive_credentials().await;
 
         if credentials.ssid.is_empty() {
             continue;
@@ -45,7 +44,7 @@ async fn connect_station(controller: &mut WifiController<'static>) {
 
 async fn handle_connection_retry(controller: &mut WifiController<'static>) -> bool {
     match select(
-        WIFI_CONFIG_CHANNEL.receive(),
+        WIFI_SETTINGS.receive_credentials(),
         Timer::after(Duration::from_secs(5)),
     )
     .await
@@ -65,7 +64,7 @@ async fn wait_for_connection_event(controller: &mut WifiController<'static>) -> 
     loop {
         let event = select(
             select(
-                WIFI_CONFIG_CHANNEL.receive(),
+                WIFI_SETTINGS.receive_credentials(),
                 controller.wait_for_disconnect_async(),
             ),
             controller.wait_for_access_point_connected_event_async(),

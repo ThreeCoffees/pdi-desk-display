@@ -7,40 +7,17 @@ use reqwless::{
     request::Method,
 };
 use rss_parser::parser::RssParser;
-use static_cell::StaticCell;
 
 use crate::app::events::RssSnapshot;
-use crate::network::wifi::tcp_client_state;
+use crate::network::{
+    buffers::{NetworkBuffers, generate_tls_seed},
+    wifi::tcp_client_state,
+};
 use crate::settings::rss::RSS_SETTINGS;
 
-const RX_BUFFER_SIZE: usize = 4096;
-const TLS_BUFFER_SIZE: usize = 16640;
-
-pub(super) struct RssBuffers {
-    rx_buffer: [u8; RX_BUFFER_SIZE],
-    tls_rx_buffer: [u8; TLS_BUFFER_SIZE],
-    tls_tx_buffer: [u8; TLS_BUFFER_SIZE],
-}
-
-impl RssBuffers {
-    const fn new() -> Self {
-        Self {
-            rx_buffer: [0; RX_BUFFER_SIZE],
-            tls_rx_buffer: [0; TLS_BUFFER_SIZE],
-            tls_tx_buffer: [0; TLS_BUFFER_SIZE],
-        }
-    }
-}
-
-static RSS_BUFFERS: StaticCell<RssBuffers> = StaticCell::new();
-
-pub(super) fn init_buffers() -> &'static mut RssBuffers {
-    RSS_BUFFERS.init_with(RssBuffers::new)
-}
-
-pub(super) async fn fetch_rss_feeds(
+pub async fn fetch_rss_feeds(
     sta_stack: Stack<'static>,
-    buffers: &mut RssBuffers,
+    buffers: &mut NetworkBuffers,
 ) -> Option<RssSnapshot> {
     if !is_station_ready(&sta_stack) {
         debug!("Station is not connected; skipping RSS fetch");
@@ -77,7 +54,7 @@ async fn fetch_single_feed(
     url: &str,
     tcp_client: &TcpClient<'_, 1, 1500, 1500>,
     dns_client: &DnsSocket<'_>,
-    buffers: &mut RssBuffers,
+    buffers: &mut NetworkBuffers,
     staged_items: &mut RssSnapshot,
 ) -> bool {
     info!("Fetching RSS feed: {}", url);
@@ -91,7 +68,7 @@ async fn fetch_single_feed(
         TlsVerify::None,
     );
 
-    let mut client = HttpClient::new_with_tls(tcp_client, dns_client, tls);
+    let mut client = HttpClient::new_with_tls(&tcp_client, &dns_client, tls);
 
     let mut builder = match client.request(Method::GET, url).await {
         Ok(builder) => builder,
@@ -137,12 +114,6 @@ async fn fetch_single_feed(
             false
         }
     }
-}
-
-fn generate_tls_seed() -> u64 {
-    let rng = esp_hal::rng::Rng::new();
-
-    (rng.random() as u64) << 32 | rng.random() as u64
 }
 
 async fn read_feed_body<R>(url: &str, mut body: R, parser: &mut RssParser) -> Result<usize, ()>

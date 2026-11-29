@@ -1,5 +1,8 @@
+mod buffers;
 mod http;
+mod poller;
 mod rss;
+mod weather;
 mod wifi;
 
 use embassy_executor::Spawner;
@@ -13,5 +16,5 @@ pub async fn start_network(spawner: Spawner, wifi: WIFI<'static>) {
     let (ap_stack, sta_stack) = wifi::start_wifi(spawner, wifi).await;
     let route_context = http::RouteContext::new(WIFI_SETTINGS, RSS_SETTINGS, &DISPLAY);
     spawner.spawn(http::serve(ap_stack, route_context).unwrap());
-    rss::start_polling(spawner, sta_stack, 60);
+    poller::start_polling(spawner, sta_stack, 60);
 }

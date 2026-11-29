@@ -34,6 +34,20 @@ fn parses_simple_feed() {
 }
 
 #[test]
+fn parses_feed_with_self_closing_tags_before_items() {
+    let xml = r#"<rss><channel>
+      <atom:link rel="self" href="https://example.com/feed.xml" />
+      <atom:link rel="hub" href="https://example.com/hub" />
+      <item><title>First Post</title></item>
+    </channel></rss>"#;
+
+    let feed = parse(xml).expect("should parse");
+
+    assert_eq!(feed.items.len(), 1);
+    assert_eq!(feed.items[0].title.as_str(), "First Post");
+}
+
+#[test]
 fn limits_feed_items_to_fixed_storage_capacity() {
     let xml = r#"<rss><channel>
       <item><title>1</title></item>

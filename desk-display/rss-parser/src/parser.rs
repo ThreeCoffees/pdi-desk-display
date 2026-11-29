@@ -92,6 +92,7 @@ enum TagState {
     AttrName,
     AttrEquals,
     AttrValue { quote: char },
+    SelfClosing,
 }
 
 const FIELD_TAGS: &[(&str, Context, Field)] = &[
@@ -261,12 +262,17 @@ impl RssParser {
         let state = match state {
             TagState::Name => {
                 if ch == '>' {
-                    return self.finish_tag(name, closing);
+                    return self.finish_tag(name, closing, false);
                 }
                 if ch == '/' {
-                    closing = true;
+                    let state = if name.is_empty() {
+                        closing = true;
+                        TagState::Name
+                    } else {
+                        TagState::SelfClosing
+                    };
                     return State::Tag {
-                        state: TagState::Name,
+                        state,
                         name,
                         attr_name,
                         closing,
@@ -292,14 +298,14 @@ impl RssParser {
             }
             TagState::BeforeAttr => {
                 if ch == '>' {
-                    return self.finish_tag(name, closing);
+                    return self.finish_tag(name, closing, false);
                 }
                 if ch == '/' {
                     return State::Tag {
-                        state: TagState::BeforeAttr,
+                        state: TagState::SelfClosing,
                         name,
                         attr_name,
-                        closing: true,
+                        closing,
                     };
                 }
                 if ch.is_ascii_whitespace() {
@@ -333,7 +339,7 @@ impl RssParser {
                     };
                 }
                 if ch == '>' {
-                    return self.finish_tag(name, closing);
+                    return self.finish_tag(name, closing, false);
                 }
                 let _ = attr_name.push(ch.to_ascii_lowercase());
                 TagState::AttrName
@@ -372,6 +378,17 @@ impl RssParser {
                 }
                 TagState::AttrValue { quote }
             }
+            TagState::SelfClosing => {
+                if ch == '>' {
+                    return self.finish_tag(name, closing, true);
+                }
+                return State::Tag {
+                    state: TagState::SelfClosing,
+                    name,
+                    attr_name,
+                    closing,
+                };
+            }
         };
 
         State::Tag {
@@ -382,7 +399,12 @@ impl RssParser {
         }
     }
 
-    fn finish_tag(&mut self, name: String<TAG_NAME_MAX>, closing: bool) -> State {
+    fn finish_tag(
+        &mut self,
+        name: String<TAG_NAME_MAX>,
+        closing: bool,
+        self_closing: bool,
+    ) -> State {
         let name_str = name.as_str();
 
         if self.item.in_description {
@@ -395,6 +417,9 @@ impl RssParser {
             }
         } else {
             self.handle_open_tag(name_str);
+            if self_closing && self.error.is_none() {
+                self.handle_close_tag(name_str);
+            }
         }
         State::Text
     }

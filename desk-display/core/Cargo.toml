@@ -1,0 +1,9 @@
+[package]
+name = "desk-display-core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+defmt = "1.0.1"
+heapless = "0.8.0"
+rss-parser = { path = "../rss-parser" }

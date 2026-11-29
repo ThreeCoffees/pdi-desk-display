@@ -648,6 +648,7 @@ dependencies = [
  "critical-section",
  "defmt 1.2.0",
  "der 0.8.3",
+ "desk-display-core",
  "dotenvy",
  "embassy-executor",
  "embassy-futures",
@@ -675,6 +676,15 @@ dependencies = [
  "smoltcp 0.14.0",
  "spin",
  "static_cell",
+]
+
+[[package]]
+name = "desk-display-core"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "heapless 0.8.0",
+ "rss-parser",
 ]
 
 [[package]]

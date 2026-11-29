@@ -7,3 +7,4 @@ edition = "2024"
 defmt = "1.0.1"
 heapless = "0.8.0"
 rss-parser = { path = "../rss-parser" }
+weather-parser = { path = "../weather-parser" }

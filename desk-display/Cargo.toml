@@ -6,7 +6,7 @@ version = "0.1.0"
 
 [workspace]
 resolver = "2"
-members = ["core", "framebuffer", "gui", "http-protocol", "rss-parser"]
+members = ["core", "framebuffer", "gui", "http-protocol", "rss-parser", "weather-parser"]
 
 [[bin]]
 name = "desk-display"
@@ -86,6 +86,7 @@ portable-atomic = { version = "1" }
 spin = { version = "0.9.9", features = ["portable_atomic"] }
 
 rss-parser = { path = "rss-parser" }
+weather-parser = { path = "weather-parser" }
 framebuffer = { version = "0.1.0", path = "framebuffer" }
 gui = { path = "gui" }
 desk-display-core = { path = "core" }

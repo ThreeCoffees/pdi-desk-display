@@ -2,12 +2,14 @@ use core::cell::{Ref, RefCell};
 
 use heapless::Vec;
 use rss_parser::types::RssItem;
+use weather_parser::WeatherSnapshot;
 
 use super::events::{AppEffect, AppEvent, RssSnapshot};
 
 /// Application-owned state, independent of the runtime and GUI.
 pub struct AppState {
     rss_items: RefCell<RssSnapshot>,
+    weather_snapshot: RefCell<Option<WeatherSnapshot>>,
 }
 
 impl AppState {
@@ -15,6 +17,7 @@ impl AppState {
     pub const fn new() -> Self {
         Self {
             rss_items: RefCell::new(Vec::new()),
+            weather_snapshot: RefCell::new(None),
         }
     }
 
@@ -25,6 +28,10 @@ impl AppState {
                 *self.rss_items.borrow_mut() = snapshot;
                 AppEffect::Redraw
             }
+            AppEvent::WeatherUpdated(snapshot) => {
+                *self.weather_snapshot.borrow_mut() = Some(snapshot);
+                AppEffect::Redraw
+            }
             AppEvent::ButtonPressed(button) => AppEffect::ButtonPressed(button),
         }
     }
@@ -32,6 +39,11 @@ impl AppState {
     /// Borrows the current RSS items for read-only presentation.
     pub fn rss_items(&self) -> Ref<'_, [RssItem]> {
         Ref::map(self.rss_items.borrow(), |items| items.as_slice())
+    }
+
+    /// Returns the latest successfully applied weather snapshot, if available.
+    pub fn weather_snapshot(&self) -> Option<WeatherSnapshot> {
+        *self.weather_snapshot.borrow()
     }
 }
 
@@ -45,6 +57,7 @@ impl Default for AppState {
 mod tests {
     use heapless::String;
     use rss_parser::types::RssItem;
+    use weather_parser::{MAX_FORECAST_HOURS, WeatherSnapshot};
 
     use super::AppState;
     use crate::app::events::{AppEffect, AppEvent, ButtonId, RssSnapshot};
@@ -105,5 +118,35 @@ mod tests {
             state.apply_event(AppEvent::ButtonPressed(ButtonId::Second)),
             AppEffect::ButtonPressed(ButtonId::Second)
         );
+    }
+
+    fn weather_snapshot(start_timestamp_unix: i64) -> WeatherSnapshot {
+        WeatherSnapshot::new(
+            start_timestamp_unix,
+            [12.5; MAX_FORECAST_HOURS],
+            [40; MAX_FORECAST_HOURS],
+            [0.2; MAX_FORECAST_HOURS],
+            [8.0; MAX_FORECAST_HOURS],
+            [3; MAX_FORECAST_HOURS],
+        )
+    }
+
+    #[test]
+    fn weather_update_is_retained_and_unrelated_events_do_not_erase_it() {
+        let state = AppState::new();
+        let first = weather_snapshot(1_700_000_000);
+
+        assert_eq!(state.weather_snapshot(), None);
+        assert_eq!(
+            state.apply_event(AppEvent::WeatherUpdated(first)),
+            AppEffect::Redraw
+        );
+        assert_eq!(state.weather_snapshot(), Some(first));
+
+        assert_eq!(
+            state.apply_event(AppEvent::ButtonPressed(ButtonId::First)),
+            AppEffect::ButtonPressed(ButtonId::First)
+        );
+        assert_eq!(state.weather_snapshot(), Some(first));
     }
 }

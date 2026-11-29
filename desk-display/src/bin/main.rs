@@ -9,13 +9,16 @@
 
 use defmt::info;
 use desk_display::{
+    buttons,
     state::{AppState, FRAME_BUFFERS, RSS_UPDATES},
     wifi::wifi_start_task,
 };
 use embassy_executor::Spawner;
+use embassy_futures::select::{Either, select};
 use esp_hal::clock::CpuClock;
+use esp_hal::gpio::{Input, InputConfig, Pull};
 use esp_hal::timer::timg::TimerGroup;
-use gui::GuiController;
+use gui::{GuiController, GuiEvent, PageNavigationEvent};
 use panic_rtt_target as _;
 
 extern crate alloc;
@@ -55,13 +58,39 @@ async fn main(spawner: Spawner) -> ! {
     let mut gui_controller = GuiController::new(&app_state);
     gui_controller.draw(&FRAME_BUFFERS).await.unwrap();
 
+    let button_config = InputConfig::default().with_pull(Pull::Up);
+    buttons::start(
+        spawner,
+        [
+            (
+                Input::new(peripherals.GPIO0, button_config),
+                GuiEvent::RssPageNavigation(PageNavigationEvent::Previous),
+            ),
+            (
+                Input::new(peripherals.GPIO21, button_config),
+                GuiEvent::RssPageNavigation(PageNavigationEvent::Next),
+            ),
+            (
+                Input::new(peripherals.GPIO10, button_config),
+                GuiEvent::ToggleView,
+            ),
+        ],
+    );
+
     spawner.spawn(wifi_start_task(spawner, peripherals.WIFI).unwrap());
 
     loop {
-        let update = RSS_UPDATES.receive().await;
-        if app_state.apply_rss_update(update) {
-            gui_controller.invalidate();
-            gui_controller.draw(&FRAME_BUFFERS).await.unwrap();
+        match select(RSS_UPDATES.receive(), buttons::receive()).await {
+            Either::First(update) => {
+                if app_state.apply_rss_update(update) {
+                    gui_controller.invalidate();
+                    gui_controller.draw(&FRAME_BUFFERS).await.unwrap();
+                }
+            }
+            Either::Second(event) => {
+                gui_controller.handle_event(event);
+                gui_controller.draw(&FRAME_BUFFERS).await.unwrap();
+            }
         }
     }
 }

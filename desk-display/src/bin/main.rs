@@ -9,16 +9,14 @@
 
 use defmt::info;
 use desk_display::{
-    buttons,
-    state::{AppState, FRAME_BUFFERS, RSS_UPDATES},
-    wifi::wifi_start_task,
+    app::{self, events::ButtonId, state::AppState},
+    input::buttons,
+    network::start_network,
 };
 use embassy_executor::Spawner;
-use embassy_futures::select::{Either, select};
 use esp_hal::clock::CpuClock;
 use esp_hal::gpio::{Input, InputConfig, Pull};
 use esp_hal::timer::timg::TimerGroup;
-use gui::{GuiController, GuiEvent, PageNavigationEvent};
 use panic_rtt_target as _;
 
 extern crate alloc;
@@ -55,42 +53,26 @@ async fn main(spawner: Spawner) -> ! {
     info!("Embassy initialized!");
 
     let app_state = AppState::new();
-    let mut gui_controller = GuiController::new(&app_state);
-    gui_controller.draw(&FRAME_BUFFERS).await.unwrap();
-
     let button_config = InputConfig::default().with_pull(Pull::Up);
     buttons::start(
         spawner,
         [
             (
                 Input::new(peripherals.GPIO0, button_config),
-                GuiEvent::RssPageNavigation(PageNavigationEvent::Previous),
+                ButtonId::First,
             ),
             (
                 Input::new(peripherals.GPIO21, button_config),
-                GuiEvent::RssPageNavigation(PageNavigationEvent::Next),
+                ButtonId::Second,
             ),
             (
                 Input::new(peripherals.GPIO10, button_config),
-                GuiEvent::ToggleView,
+                ButtonId::Third,
             ),
         ],
     );
 
-    spawner.spawn(wifi_start_task(spawner, peripherals.WIFI).unwrap());
+    spawner.spawn(start_network(spawner, peripherals.WIFI).unwrap());
 
-    loop {
-        match select(RSS_UPDATES.receive(), buttons::receive()).await {
-            Either::First(update) => {
-                if app_state.apply_rss_update(update) {
-                    gui_controller.invalidate();
-                    gui_controller.draw(&FRAME_BUFFERS).await.unwrap();
-                }
-            }
-            Either::Second(event) => {
-                gui_controller.handle_event(event);
-                gui_controller.draw(&FRAME_BUFFERS).await.unwrap();
-            }
-        }
-    }
+    app::run(&app_state).await
 }

@@ -1,22 +1,10 @@
 use core::cell::RefCell;
 
-use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
-use framebuffer::DoubleBuffer;
 use gui::AppState as GuiAppState;
 use heapless::Vec;
 use rss_parser::types::{MAX_ITEMS, RssItem};
 
-#[allow(
-    clippy::large_enum_variant,
-    reason = "RSS items stay inline to avoid heap allocation on the embedded target"
-)]
-pub enum RssUpdate {
-    Begin,
-    Item(RssItem),
-    Complete,
-}
-
-pub static RSS_UPDATES: Channel<CriticalSectionRawMutex, RssUpdate, 1> = Channel::new();
+use crate::app::events::RssUpdate;
 
 pub struct AppState {
     rss_items: RefCell<Vec<RssItem, MAX_ITEMS>>,
@@ -55,5 +43,3 @@ impl GuiAppState for AppState {
         callback(self.rss_items.borrow().as_slice());
     }
 }
-
-pub static FRAME_BUFFERS: DoubleBuffer = DoubleBuffer::new(0xFF);

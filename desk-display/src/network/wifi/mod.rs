@@ -8,17 +8,13 @@ use embassy_net::{Ipv4Cidr, Stack, StackResources};
 use esp_hal::{peripherals::WIFI, rng::Rng};
 use esp_radio::wifi::ControllerConfig;
 use esp_radio::wifi::{Config, ap::AccessPointConfig, sta::StationConfig};
-use leasehund::DhcpServer;
 use static_cell::StaticCell;
 
 mod connection_logic;
-mod http;
-mod rss;
-mod rss_config;
+mod dhcp;
 mod tasks;
-mod wifi_config;
 
-use tasks::{connection, net_task, sta_http_poll_task, wifi_connection_loop};
+use tasks::{connection, net_task};
 
 const WIFI_SSID: &str = env!("WIFI_SSID");
 const WIFI_PASSWORD: &str = env!("WIFI_PASSWORD");
@@ -50,19 +46,17 @@ static TCP_CLIENT_STATE: TcpClientStateWrapper = TcpClientStateWrapper {
 /// # Safety
 ///
 /// Call only after [`start_wifi`] has initialized [`TCP_CLIENT_STATE`].
-pub unsafe fn tcp_client_state() -> &'static mut TcpClientState<1, 1500, 1500> {
+pub(super) unsafe fn tcp_client_state() -> &'static mut TcpClientState<1, 1500, 1500> {
     unsafe {
         let ptr = TCP_CLIENT_STATE.inner.get();
         (&mut *ptr).as_mut().unwrap()
     }
 }
 
-#[embassy_executor::task]
-pub async fn wifi_start_task(spawner: Spawner, wifi: WIFI<'static>) {
-    start_wifi(spawner, wifi).await;
-}
-
-async fn start_wifi(spawner: Spawner, wifi_peripheral: WIFI<'static>) {
+pub(super) async fn start_wifi(
+    spawner: Spawner,
+    wifi_peripheral: WIFI<'static>,
+) -> (Stack<'static>, Stack<'static>) {
     let access_point_station_config = Config::AccessPointStation(
         StationConfig::default(),
         AccessPointConfig::default()
@@ -121,7 +115,7 @@ async fn start_wifi(spawner: Spawner, wifi_peripheral: WIFI<'static>) {
     spawner.spawn(net_task(sta_runner).unwrap());
 
     // Since only one client will ever connect, use a minimal DHCP server (2 slots — minimum required by leasehund).
-    spawner.spawn(dhcp_server_task(ap_stack).unwrap());
+    spawner.spawn(dhcp::server_task(ap_stack).unwrap());
 
     // Wait for the AP to become operational. Do not block on external Wi-Fi.
     ap_stack.wait_config_up().await;
@@ -132,31 +126,7 @@ async fn start_wifi(spawner: Spawner, wifi_peripheral: WIFI<'static>) {
         WIFI_SSID, ap[0], ap[1], ap[2], ap[3]
     );
 
-    spawner.spawn(wifi_connection_loop(ap_stack).unwrap());
-
-    let rss_buffers = rss::init_buffers();
-    spawner.spawn(sta_http_poll_task(sta_stack, 60, rss_buffers).unwrap());
-}
-
-/// DHCP server task for the AP — configured for a single client (minimum 2 slots required by leasehund).
-#[embassy_executor::task]
-async fn dhcp_server_task(stack: Stack<'static>) {
-    let ap_ip = parse_ipv4(AP_IP_STR);
-    let ap_subnet_mask = parse_ipv4(AP_SUBNET_MASK_STR);
-    let ap_gateway = parse_ipv4(AP_GATEWAY_STR);
-    let ap_dns_server = parse_ipv4(AP_DNS_SERVER_STR);
-    let dhcp_client_ip = parse_ipv4(DHCP_CLIENT_IP_STR);
-    let dhcp_pool_end = parse_ipv4(DHCP_POOL_END_STR);
-    let mut server = DhcpServer::<2, 1>::new(
-        ap_ip,          // Server IP (the AP itself)
-        ap_subnet_mask, // Subnet mask
-        ap_gateway,     // Router / gateway
-        ap_dns_server,  // DNS server
-        dhcp_client_ip, // First IP in the pool
-        dhcp_pool_end,  // Last IP in the pool
-    );
-    let Err(e) = server.run(stack).await;
-    info!("DHCP server error: {:?}", e);
+    (ap_stack, sta_stack)
 }
 
 /// Parse an IP address string at runtime (e.g., "192.168.2.1").

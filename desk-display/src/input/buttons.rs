@@ -1,19 +1,13 @@
 use defmt::info;
 use embassy_executor::Spawner;
-use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
 use embassy_time::{Duration, Timer};
 use esp_hal::gpio::Input;
-use gui::{GuiEvent};
 
-static GUI_EVENTS: Channel<CriticalSectionRawMutex, GuiEvent, 3> = Channel::new();
+use crate::app::events::{APP_EVENTS, AppEvent, ButtonId};
 
-pub async fn receive() -> GuiEvent {
-    GUI_EVENTS.receive().await
-}
-
-pub fn start(spawner: Spawner, buttons: [(Input<'static>, GuiEvent); 3]) {
-    for (button, event) in buttons {
-        spawner.spawn(button_task(button, event).unwrap());
+pub fn start(spawner: Spawner, buttons: [(Input<'static>, ButtonId); 3]) {
+    for (button, button_id) in buttons {
+        spawner.spawn(button_task(button, button_id).unwrap());
     }
 }
 
@@ -40,7 +34,7 @@ async fn wait_for_release(button: &mut Input<'static>) {
 }
 
 #[embassy_executor::task(pool_size = 3)]
-async fn button_task(mut button: Input<'static>, event: GuiEvent) {
+async fn button_task(mut button: Input<'static>, button_id: ButtonId) {
     info!("Button task started");
 
     loop {
@@ -48,7 +42,7 @@ async fn button_task(mut button: Input<'static>, event: GuiEvent) {
 
         info!("Button pressed");
 
-        GUI_EVENTS.send(event).await;
+        APP_EVENTS.send(AppEvent::ButtonPressed(button_id)).await;
 
         wait_for_release(&mut button).await;
     }

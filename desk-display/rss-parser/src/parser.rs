@@ -500,21 +500,19 @@ impl RssParser {
                     let _ = self.item.description_raw.push_str(stripped.as_str());
                 }
             }
-            "item" => {
-                if closing_context == Context::Item {
-                    let rss_item = RssItem {
-                        title: self.item.title.clone(),
-                        link: self.item.link.clone(),
-                        description: {
-                            let mut desc = String::<{ DESCRIPTION_MAX }>::new();
-                            let _ = desc.push_str(self.item.description_raw.as_str());
-                            desc
-                        },
-                        author: self.item.author.clone(),
-                        pub_date: self.item.pub_date,
-                    };
-                    let _ = self.items.push(rss_item);
-                }
+            "item" if closing_context == Context::Item => {
+                let rss_item = RssItem {
+                    title: self.item.title.clone(),
+                    link: self.item.link.clone(),
+                    description: {
+                        let mut desc = String::<{ DESCRIPTION_MAX }>::new();
+                        let _ = desc.push_str(self.item.description_raw.as_str());
+                        desc
+                    },
+                    author: self.item.author.clone(),
+                    pub_date: self.item.pub_date,
+                };
+                let _ = self.items.push(rss_item);
             }
             _ => {}
         }

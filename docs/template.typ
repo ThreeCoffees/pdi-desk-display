@@ -112,7 +112,7 @@
   // --- wykaz oznaczeń i skrótów: tablica par (symbol, opis) ---
   symbols: (),
   // --- formatowanie ---
-  font: ("Arial", "Liberation Sans"), // krój uczelni (Księga Identyfikacji Wizualnej PG)
+  font: ("Arial"), // krój uczelni (Księga Identyfikacji Wizualnej PG)
   font-size: 10pt,
   line-spacing: 1.5,                  // interlinia 1,5 wiersza
   double-sided: true,                 // druk dwustronny: abstrakt zaczyna się na stronie nr 3

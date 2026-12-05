@@ -25,6 +25,7 @@ use axis::{
 #[cfg(test)]
 use chart::hour_boundary_x;
 use layout::ScreenLayout;
+pub use layout::ScreenLayoutConfig;
 #[cfg(test)]
 use time::{forecast_start_hour, format_utc_date, hour_label};
 use viewport::Viewport;
@@ -32,12 +33,32 @@ use viewport::Viewport;
 /// Draws a 24-hour meteogram from a borrowed weather snapshot.
 pub struct Meteogram<'a> {
     snapshot: &'a WeatherSnapshot,
+    layout_config: ScreenLayoutConfig,
 }
 
 impl<'a> Meteogram<'a> {
     /// Creates a renderer for the supplied hourly forecast.
     pub const fn new(snapshot: &'a WeatherSnapshot) -> Self {
-        Self { snapshot }
+        Self {
+            snapshot,
+            layout_config: ScreenLayoutConfig::DEFAULT,
+        }
+    }
+
+    /// Creates a renderer using the supplied screen layout configuration.
+    pub const fn with_layout_config(
+        snapshot: &'a WeatherSnapshot,
+        layout_config: ScreenLayoutConfig,
+    ) -> Self {
+        Self {
+            snapshot,
+            layout_config,
+        }
+    }
+
+    /// Returns whether this renderer's configured layout fits within `bounds`.
+    pub fn fits(&self, bounds: Rectangle) -> bool {
+        ScreenLayout::fits(bounds, self.layout_config)
     }
 
     /// Draws temperature, precipitation, wind, and forecast hours within `bounds`.
@@ -45,11 +66,11 @@ impl<'a> Meteogram<'a> {
     where
         T: DrawTarget<Color = BinaryColor>,
     {
-        if !ScreenLayout::fits(bounds) {
+        if !self.fits(bounds) {
             return Ok(());
         }
         let viewport = Viewport::new(bounds);
-        ScreenLayout::new(viewport).draw(target, self.snapshot)
+        ScreenLayout::new(viewport, self.layout_config).draw(target, self.snapshot)
     }
 }
 
@@ -111,6 +132,46 @@ mod tests {
             .unwrap();
 
         assert!(framebuffer.as_bytes().iter().all(|byte| *byte == 0xFF));
+    }
+
+    #[test]
+    fn configured_layout_controls_fit_checks_and_rendering() {
+        let snapshot = WeatherSnapshot::new(0, [7.0; 24], [0; 24], [0.0; 24], [0.0; 24], [0; 24]);
+        let renderer = Meteogram::with_layout_config(
+            &snapshot,
+            ScreenLayoutConfig {
+                large_chart_height: 220,
+                ..ScreenLayoutConfig::default()
+            },
+        );
+        let default_size_bounds = Rectangle::new(Point::zero(), Size::new(480, 500));
+        let sufficient_bounds = Rectangle::new(Point::zero(), Size::new(480, 800));
+
+        assert!(Meteogram::new(&snapshot).fits(default_size_bounds));
+        assert!(!renderer.fits(default_size_bounds));
+        assert!(renderer.fits(sufficient_bounds));
+
+        let mut too_short_framebuffer = FrameBuffer::new(0xFF);
+        renderer
+            .draw_to(&mut too_short_framebuffer, default_size_bounds)
+            .unwrap();
+        assert!(
+            too_short_framebuffer
+                .as_bytes()
+                .iter()
+                .all(|byte| *byte == 0xFF)
+        );
+
+        let mut sufficient_framebuffer = FrameBuffer::new(0xFF);
+        renderer
+            .draw_to(&mut sufficient_framebuffer, sufficient_bounds)
+            .unwrap();
+        assert!(
+            sufficient_framebuffer
+                .as_bytes()
+                .iter()
+                .any(|byte| *byte != 0xFF)
+        );
     }
 
     #[test]
@@ -256,7 +317,7 @@ mod tests {
         let last_hour_label_left = hour_boundary_x(MAX_FORECAST_HOURS, chart_left, chart_width)
             - last_hour_label.len() as u32 * HOUR_LABEL_GLYPH_WIDTH / 2;
         assert_eq!(last_hour_label.as_str(), "10");
-        for graph_bottom in [218, 331, 409, 610] {
+        for graph_bottom in [218, 332, 410, 613] {
             assert!(logical_pixel_is_on(
                 &framebuffer,
                 chart_left,
@@ -324,7 +385,7 @@ mod tests {
             )
             .unwrap();
 
-        for y in [68, 106, 143, 181, 218, 464, 501, 537, 574, 610] {
+        for y in [68, 106, 143, 181, 218, 463, 501, 538, 576, 613] {
             assert!(logical_pixel_is_on(
                 &framebuffer,
                 5 + HOUR_LABEL_MAX_CHARS * HOUR_LABEL_GLYPH_WIDTH / 2,

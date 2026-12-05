@@ -11,7 +11,7 @@ pub(crate) struct Viewport {
 
 impl Viewport {
     const REFERENCE_WIDTH: f32 = 480.0;
-    const REFERENCE_HEIGHT: f32 = 800.0;
+    pub(crate) const REFERENCE_HEIGHT: f32 = 800.0;
 
     pub(crate) const fn new(bounds: Rectangle) -> Self {
         Self {

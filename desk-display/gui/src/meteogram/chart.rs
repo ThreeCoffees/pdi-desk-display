@@ -19,6 +19,12 @@ pub(crate) struct ChartLayout {
     pub(crate) bounds: Rectangle,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum HourPosition {
+    Center,
+    Boundary,
+}
+
 impl ChartLayout {
     pub(crate) fn from_corners(top_left: Point, bottom_right: Point) -> Self {
         let width = bottom_right
@@ -64,14 +70,9 @@ impl ChartLayout {
         self.bounds.size.height.saturating_sub(1)
     }
 
-    pub(crate) fn hour_center(self, hour: usize) -> i32 {
+    pub(crate) fn hour_position(self, index: usize, position: HourPosition) -> i32 {
         self.left()
-            .saturating_add(to_i32(interval_position(hour, self.width(), true)))
-    }
-
-    pub(crate) fn hour_boundary(self, boundary: usize) -> i32 {
-        self.left()
-            .saturating_add(to_i32(interval_position(boundary, self.width(), false)))
+            .saturating_add(to_i32(hour_offset(index, self.width(), position)))
     }
 
     fn value_y(self, value: f32, minimum: f32, maximum: f32) -> i32 {
@@ -183,7 +184,6 @@ where
             context.viewport,
             context.layout,
             scale_values(minimum, maximum, chart_config.grid_line_count as usize),
-            chart_config.grid_line_count,
             chart_config.decimal_places,
             context.style,
         )?;
@@ -236,7 +236,7 @@ fn line_points(
         let value = values[hour];
         value.is_finite().then(|| {
             Point::new(
-                layout.hour_center(hour),
+                layout.hour_position(hour, HourPosition::Center),
                 layout.value_y(value, minimum, maximum),
             )
         })
@@ -305,7 +305,11 @@ where
             continue;
         }
         let interval_width = forecast_interval_width(layout, hour);
-        let bar_width = proportional_width(interval_width, config.width_percent);
+        if interval_width == 0 {
+            continue;
+        }
+        let bar_width =
+            proportional_width(interval_width, config.width_percent).min(interval_width);
         let bar_left = bar_left(layout, hour, bar_width);
         Rectangle::new(
             Point::new(bar_left, layout.bottom().saturating_sub(to_i32(bar_height))),
@@ -356,7 +360,11 @@ fn scale_value_at(index: usize, count: usize, minimum: f32, maximum: f32) -> f32
     maximum - (maximum - minimum) * fraction
 }
 
-pub(crate) fn scale_values(minimum: f32, maximum: f32, count: usize) -> impl Iterator<Item = f32> {
+pub(crate) fn scale_values(
+    minimum: f32,
+    maximum: f32,
+    count: usize,
+) -> impl ExactSizeIterator<Item = f32> {
     assert!(count >= 2, "scale values require at least two labels");
     (0..count).map(move |index| scale_value_at(index, count, minimum, maximum))
 }
@@ -373,8 +381,8 @@ pub(crate) fn proportional_offset(index: u32, divisions: u32, extent: u32) -> u3
 
 fn forecast_interval_width(layout: ChartLayout, hour: usize) -> u32 {
     layout
-        .hour_boundary(hour + 1)
-        .saturating_sub(layout.hour_boundary(hour))
+        .hour_position(hour + 1, HourPosition::Boundary)
+        .saturating_sub(layout.hour_position(hour, HourPosition::Boundary))
         .try_into()
         .unwrap_or(0)
 }
@@ -389,7 +397,7 @@ fn proportional_width(width: u32, percentage: u32) -> u32 {
 fn bar_left(layout: ChartLayout, hour: usize, bar_width: u32) -> i32 {
     let interval_width = forecast_interval_width(layout, hour);
     layout
-        .hour_boundary(hour)
+        .hour_position(hour, HourPosition::Boundary)
         .saturating_add(to_i32(interval_width.saturating_sub(bar_width) / 2))
 }
 
@@ -409,9 +417,13 @@ fn interval_position(index: usize, width: u32, centered: bool) -> u32 {
     offset.try_into().unwrap_or(u32::MAX)
 }
 
+fn hour_offset(index: usize, width: u32, position: HourPosition) -> u32 {
+    interval_position(index, width, matches!(position, HourPosition::Center))
+}
+
 #[cfg(test)]
 pub(crate) fn hour_boundary_x(boundary: usize, left: u32, width: u32) -> u32 {
-    left.saturating_add(interval_position(boundary, width, false))
+    left.saturating_add(hour_offset(boundary, width, HourPosition::Boundary))
 }
 
 fn value_y(value: f32, minimum: f32, maximum: f32, top: u32, bottom: u32) -> u32 {
@@ -444,8 +456,8 @@ mod tests {
     fn hour_positions_use_integer_rounding() {
         let layout = ChartLayout::from_corners(Point::new(29, 68), Point::new(433, 218));
 
-        assert_eq!(layout.hour_center(0), 37);
-        assert_eq!(layout.hour_boundary(24), 433);
+        assert_eq!(layout.hour_position(0, HourPosition::Center), 37);
+        assert_eq!(layout.hour_position(24, HourPosition::Boundary), 433);
         assert_eq!(hour_boundary_x(0, 29, 404), 29);
     }
 
@@ -492,8 +504,29 @@ mod tests {
         let bar_width = proportional_width(forecast_interval_width(layout, 2), 100);
         let left = bar_left(layout, 2, bar_width);
         let right = left + bar_width as i32;
-        assert!(left >= layout.hour_boundary(2));
-        assert!(right <= layout.hour_boundary(3));
+        assert!(left >= layout.hour_position(2, HourPosition::Boundary));
+        assert!(right <= layout.hour_position(3, HourPosition::Boundary));
+    }
+
+    #[test]
+    fn narrow_forecast_intervals_never_overflow_their_boundaries() {
+        for width in 0..=MAX_FORECAST_HOURS as u32 * 2 {
+            let layout = ChartLayout::from_corners(Point::zero(), Point::new(width as i32, 10));
+            for hour in 0..MAX_FORECAST_HOURS {
+                let interval_left = layout.hour_position(hour, HourPosition::Boundary);
+                let interval_right = layout.hour_position(hour + 1, HourPosition::Boundary);
+                let interval_width = forecast_interval_width(layout, hour);
+
+                if interval_width == 0 {
+                    continue;
+                }
+                let bar_width = proportional_width(interval_width, 100).min(interval_width);
+                let left = bar_left(layout, hour, bar_width);
+                let right = left + bar_width as i32;
+                assert!(left >= interval_left);
+                assert!(right <= interval_right);
+            }
+        }
     }
 
     #[test]

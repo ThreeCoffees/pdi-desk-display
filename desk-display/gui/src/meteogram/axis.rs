@@ -10,7 +10,7 @@ use embedded_graphics::{
 use heapless::String;
 
 use super::{
-    chart::{ChartLayout, proportional_offset},
+    chart::{ChartLayout, HourPosition, proportional_offset},
     time::ForecastTime,
     viewport::Viewport,
 };
@@ -52,14 +52,14 @@ pub(crate) fn draw_scale_labels<T>(
     target: &mut T,
     viewport: &Viewport,
     layout: ChartLayout,
-    values: impl Iterator<Item = f32>,
-    label_count: u32,
+    values: impl ExactSizeIterator<Item = f32>,
     decimal_places: usize,
     style: MonoTextStyle<'_, BinaryColor>,
 ) -> Result<(), T::Error>
 where
     T: DrawTarget<Color = BinaryColor>,
 {
+    let label_count = u32::try_from(values.len()).unwrap_or(u32::MAX);
     if label_count < 2 {
         return Ok(());
     }
@@ -101,7 +101,7 @@ where
 
     for boundary in 0..=weather_parser::MAX_FORECAST_HOURS {
         let label = time.hour_label(boundary);
-        let center = layout.hour_boundary(boundary);
+        let center = layout.hour_position(boundary, HourPosition::Boundary);
         Line::new(
             Point::new(
                 center,

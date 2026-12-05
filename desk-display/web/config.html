@@ -137,10 +137,10 @@ https://example.com/rss.xml
     <script id="populate" defer>
         const board_ip = "http://192.168.2.1:8080"
         
-        document.addEventListener("DOMContentLoaded", () => {
+        document.addEventListener("DOMContentLoaded", async () => {
             console.log("Fetching wifi and RSS...")
-            getWifi(document.getElementsByName("Public WiFi"))
-            getRSS(document.getElementsByName("RSS Feeds"))
+            await getWifi(document.getElementsByName("Public WiFi"))
+            await getRSS(document.getElementsByName("RSS Feeds"))
         })
 
         async function getWifi() {

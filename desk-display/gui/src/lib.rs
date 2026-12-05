@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod controller;
+pub mod meteogram;
 mod qr_code;
 pub mod rss_item;
 pub mod rss_item_list;

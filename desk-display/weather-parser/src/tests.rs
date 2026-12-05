@@ -35,6 +35,7 @@ fn parses_a_complete_24_hour_open_meteo_response() {
     let snapshot = parse_response(SUCCESS_RESPONSE.as_bytes()).unwrap();
 
     assert_eq!(snapshot.start_timestamp_unix, 1_795_978_800);
+    assert_eq!(snapshot.utc_offset_seconds, 3600);
     assert_eq!(snapshot.temperature_celsius[0], -1.1);
     assert_eq!(snapshot.temperature_celsius[23], 1.1);
     assert_eq!(

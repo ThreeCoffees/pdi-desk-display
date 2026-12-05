@@ -101,8 +101,9 @@ pub fn parse_response(body: &[u8]) -> Result<WeatherSnapshot, WeatherParseError>
     }
 
     let start_timestamp_unix = hourly.time[0];
-    Ok(WeatherSnapshot::new(
+    Ok(WeatherSnapshot::new_with_utc_offset(
         start_timestamp_unix,
+        response.utc_offset_seconds,
         hourly.temperature_2m,
         hourly.precipitation_probability,
         hourly.precipitation,

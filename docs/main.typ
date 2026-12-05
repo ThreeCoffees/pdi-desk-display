@@ -259,7 +259,7 @@ Meteo ICM zezwala na nieodpłatne korzystanie z meteogramów w systemach z mały
 )<api-meteo-screenshot>
 
 #figure([#image("attachments/meteogram-meteo-ICM.pdf")],
-  caption: [Przykładowy meteogram pozyskany z serwisu Meteo ICM] 
+  caption: [Przykładowy meteogram pozyskany z serwisu Meteo ICM, prognoza na dni 6. i 7. grudnia 2026 roku] 
 )<przykładowy-meteogram>
 
 Potrzebne było znalezienie innego API pogodowego, preferowalnie darmowego i oferującego meteogramy. Po wstępnym przeglądzie dostępnych rozwiązań odnaleźliśmy serwis utworzony hobbyistycznie, #todo[https://brolly.sh], na którym prognozę pogody dla wybranej lokalizacji geograficznej można wyświetlić w postaci tekstowej o niewielkiej szerokości. Wykres meteogramu jest tam prezentowany jako macierz znaków ASCII, co było obiecującym zamiennikiem meteogramów Meteo ICM. Niestety jednak prezentacja dla człowieka odbiega od prezentacji na poziomie maszynowym - macierz znaków ASCII to artefakt widoku strony HTML, widoczny tylko w przeglądarce internetowej. Odtworzenie macierzy znaków wymagałoby parsowania pliku HTML i symulowania arkusza stylów CSS. Zdecydowanie łatwiej było skonstruować własny meteogram z danych źródłowych.

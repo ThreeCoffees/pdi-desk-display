@@ -277,7 +277,31 @@ Za dane źródłowe posłużyło nam API OpenMeteo (to samo, z którego dane pob
 = Architektura rozwiązania #chapter-author([#todo[Ktokolwiek]])
 
 == Wyświetlacz e-papierowy #chapter-author([#todo[#leon]])
-== Komponent1
+
+== Podgląd wyświetlacza urządzenia
+Podczas pracy jednym z kluczowych elementów okazało się umożliwienie podglądu wyświetlacza urządzenia. Dodanie takiej możliwości było niezbędne zarówno w celu przyspieszenia pracy jak i udostępnienia niezbędnych do rozwiązywania problemów z wyświetlaczem informacji na temat jego stanu. Dzięki możliwości podejrzenia oczekiwanego wyglądu wyświetlacza możliwe stało się odseparowanie problemów z zachowaniem samego wyświetlacza e-papierowego od zachowania biblioteki odpowiedzialnej za przygotowywanie bufora ekranu.
+
+Podgląd wyświetlacza był docelowo narzędziem deweloperskim, a nie elementem końcowego, dopracowanego i intuicyjnego interfejsu użytkownika. Miał umożliwić szybki wgląd do obecnie wyświetlanego bufora ekranu. Ze względu na to jego najważniejszymi cechami miały być przede wszystkim szybkość działania, prostota i szybkość implementacji oraz ograniczone zużycie zasobów płytki, zarówno pamięci RAM, jak i pamięci Flash. Dodatkowo, powinien on był zapewnić możliwość pracy nad interfejsem graficznym bez wykorzystania płytki, w celu umożliwienia współbieżnej pracy nad interfejsem bez ograniczenia związanego z lokalizacją oraz przyspieszenia testowania poprzez ominięcie czasu potrzebnego na wgranie skompilowanego programu na płytkę.
+
+W celu osiągnięcia tych założeń implementacja podglądu została podzielona na dwa współpracujące ze sobą elementy.
+
+Pierwszym z nich było udostępnienie obecnie wyświetlanego bufora z płytki poprzez interfejs HTTP. W dowolnym momencie pracy naszego urządzenia, dowolne urządzenie zewnętrzne podłączone do sieci poprzez AP (tej samej, która używana jest do konfiguracji) może wystawić zapytanie GET o zawartość bufora ekranu. Otrzymana odpowiedź jest strumieniem bajtów, które stanowią ten bufor. Ze względu na brak jakiejkolwiek logiki dotyczącej wyświetlania tych danych narzut pracy na płytce jest minimalny. Jednyne wykonywanie zadanie to zabezpieczenie stanu bufora przed zmianą przez inne wątki oraz wysłanie całej jego zawartości. Dodatkowo, poprzez wykorzystanie już istniejącej infrastruktury sieciowej naszej aplikacji ilość pracy koniecznej do wykonania implementacji tego elementu była minimalna.
+
+Zapewnienie wglądu do bufora ekranu bez konieczności wgrywania programu na płytkę zostało wykonane w analogiczny sposób. W testowych przykładach biblioteki odpowiedzialnej za interfejs graficzny zaimplementowany został prosty serwer HTTP udostępniający zawartość bufora ekranu w tym samym formacie, co jego odpowiednik na płytce. Dostęp do buforu z płytki oraz do buforu z testów uruchamianych na komputerze jest możliwy przez ten sam interfejs.
+
+Wadą takiego rozwiązania była jednak nieczytelność otrzymywanych danych. O ile podgląd był możliwy, tak na pierwszy rzut oka trudno było rozpoznać błędy w wyświetlaniu interfejsu użytkownika, czy elementy problematyczne pod kątem czytelności, bądź estetyki. 
+
+W tym celu powstał drugi element rozwiązania, czyli mała aplikacja komputerowa służąca do czytelnego wyświetlania otrzymanego po HTTP bufora. Ze względu na wymóg szybkości i prostoty implementacji oraz brak surowych ograniczeń zużycia zasobów na komputerze w przeciwieństwie do zasobów płytki, do utworzenia tego narzędzia wybrany został język Python z biblioteką interfejsu użytkownika TKinter.
+
+Działanie aplikacji jest proste. Na prośbę użytkownika wysyła ona zapytanie HTTP na podany adres, a następnie przedstawia otrzymane bajty w formie graficznej, która jest czytelna dla człowieka. Adres może być wybrany z listy zawierającej domyślny adres płytki oraz adres serwera używanego do testowania interfejsu lokalnie, bez użycia płytki. Może on też być wprowadzony ręcznie w przypadku konieczności przetestowania innych ustawień sieci.
+
+Przykładowe wykorzystanie aplikacji przedstawia @display-viewer-example. W tym przypadku została użyta do podglądu wyświetlania meteogramu dla przykładowych danych bez wykorzystania płytki. Wykorzystanie tego narzędzia znacząco przyspieszyło tempo testowania kodu interfejsu oraz umożliwiło weryfikację zachowania aplikacji mimo braku fizycznego wyświetlacza e-papierowego.
+
+#figure(
+  image("figures/display-viewer-example.png", height: 60%),
+  caption: [Przykład działania aplikacji do podglądu zawartości buforu ekranu],
+) <display-viewer-example>
+
 == Komponent2
 
 // Podsumowanie opisuje uzyskane efekty i osiągnięcia pracy i/lub wyniki badań w sposób zwięzły i uporządkowany, odnosząc się do celu i założeń pracy oraz osiągnięć opisanych w poszczególnych rozdziałach. Interpretuje się i formułuje wnioski z przeprowadzonych działań. Ponadto w rozdziale tym należy opisać, jakie czynności należy zrealizować, jeśli prace nad tematem byłyby kontynuowane lub co należy poprawić, jeżeli wyniki były niezadowalające.

@@ -276,7 +276,80 @@ Za dane źródłowe posłużyło nam API OpenMeteo (to samo, z którego dane pob
 
 = Architektura rozwiązania #chapter-author([#todo[Ktokolwiek]])
 
+== Interfejs użytkownika
+Jednym z najważniejszych założeń tego projektu było udostępnienie prostego, czytelnego oraz wymagającego minimalnej interakcji interfejsu dla użytkownika. Drugim istotnym wymogiem były ograniczenia związane z cechami wyświetlaczy e-papierowych, czyli ograniczona pula kolorów (tylko czarny i biały) oraz długi czas odświeżania, który nie pozwala na płynne animacje.
+
+Te założenia były kluczowe przy projektowaniu nie tylko samej oprawy graficznej ale i całego UX (User experience) naszego projektu. Interfejs musiał być minimalistyczny, bezproblemowo współpracować z wyświetlaczem e-papierowym oraz 
+minimalizować frustrację użytkownika.
+
+=== Interakcja użytkownika z urządzeniem
+Zanim przystąpiliśmy do zaprojektowania wyglądu interfejsu konieczne było zdefiniowanie dozwolonych interakcji użytkownika z urządzeniem. Ze względu na założenie minimalistyczności rozwiązania zdecydowaliśmy się na zastosowanie fizycznych przycisków zamiast ekranu dotykowego. Dzięki temu użytkownik jest w stanie odczuć wykonywane przez siebie akcje, mimo braku natychmiastowej informacji zwrotnej.
+
+Lista akcji możliwych do wykonania przez użytkownika to:
+- zmiana widoku z prognozy pogody na listę wiadomości RSS
+- przewijanie w przód
+- przewijanie w tył
+- odświeżenie informacji
+
+Do mapowania tych akcji rozważaliśmy wykorzystanie przycisków wielofunkcyjnych poprzez wykorzystanie różnych gestów (np. podwójne wciśnięcie przycisku) ale postanowiliśmy zachować prostotę użytkowania oraz zminimalizować możliwe frustracje związane z niepoprawnym odczytaniem gestu zamierzonego przez użytkownika i każdej z wymienionych akcji został przypisany jeden przycisk.
+
+=== Projekt listy wiadomości RSS
+
+
+Widok listy wiadomości RSS miał kilka propozycji interfejsu. Jednym z pierwszych był widok listy zawierającej tytuły i daty danych wiadomości z możliwością wyboru zaznaczonego elementu, dla którego wyświetlane były dodatkowe informacje. Pełna treść wiadomości była albo zawsze widoczna (@gui-proposition-v1) albo dostępna po wykonaniu przez użytkownika odpowiedniej akcji (@gui-proposition-v2). 
+
+W tych dwóch propozycjach dużą zaletą była liczba wiadomości wyświetlanych na ekranie. Ze względu na to, że nie było konieczne wyświetlanie szczegółów każdego z wyświetlanych elementów zdecydowanie więcej dało się umieścić na ekranie.
+
+Wybiórcze wyświetlania szczegółów miało jednak wadę pod względem ilości interakcji wymaganych od użytkownika w celu przeczytania wiadomości. Jednym z założeń interfejsu była jak najmniejsza ilość interakcji z użytkownikiem. W przypadku tych propozycji przeczytanie wszystkich pobranych wiadomości wymagałoby wielokrotnego korzystania z przycisków przewijania. 
+
+Z tego względu wyżej wymienione propozycje projektu interfejsu zostały odrzucone na rzecz interfejsu wykorzystującego widok kart (@gui-proposition-v3). W tej propozycji interfejsu każdy z elementów wyświetla wszystkie istotne informacje zawsze, bez opcji wyboru pojedynczego elementu. Lista wiadomości jest paginowana, a zmiana obecnie wyświetlanej strony jest możliwa przez akcje przewijania.
+
+Na pojedynczej stronie mieści się kilka kart, więc przeczytanie wszystkich nowych wiadomości jest możliwe przy znacznie mniejszej liczbie wykonanych interakcji. Oprócz tego, przeczytanie kilku najświeższych wiadomości nie wymaga żadnej interakcji od użytkownika.
+
+#figure(
+  rect(width: 60%, height: 13cm, stroke: 0.5pt)[#align(center + horizon)[Rysunek]],
+  caption: [Projekt 1: Treść wybranej wiadomości widoczna zawsze z dołu ekranu],
+) <gui-proposition-v1>
+
+#figure(
+  rect(width: 60%, height: 13cm, stroke: 0.5pt)[#align(center + horizon)[Rysunek]],
+  caption: [Projekt 2: Treść wybranej wiadomości widoczna po wykonaniu akcji],
+) <gui-proposition-v2>
+
+#figure(
+  rect(width: 60%, height: 13cm, stroke: 0.5pt)[#align(center + horizon)[Rysunek]],
+  caption: [Projekt 3: Treść wszystkich wiadomości widoczna zawsze],
+) <gui-proposition-v3>
+
+#figure(
+  image("figures/rss-list-implemented.png", height: 13cm),
+  caption: [Zaimplementowany projekt nr. 3 listy wiadomości RSS],
+) <gui-rss-implemented>
+
+=== Projekt widoku prognozy pogody
+Widok prognozy pogody nie wymagał interakcji z użytkownikiem, tak jak widok listy wiadomości RSS, co znacząco uprościło proces projektowania jego interfejsu. Najważniejsze było znalezienie sposobu na przedstawienie danych pogodowych w sposób czytelny przy ograniczonej gamie kolorystycznej oraz z góry narzuconym rozmiarze ekranu 480 x 800 pikseli.
+
+Najważniejsze informacje, które należało zawrzeć na meteogramie to temperatura powietrza oraz opady. To one są najbardziej istotne w kontekście codziennego użytkowania, ponieważ najbardziej wpływają na między innymi wybór odzieży. Na naszym meteogramie oprócz tych danych ukazana też została prędkość wiatru, ze względu na jej istotność w kontekście zarówno odczuwalnej temperatury, jak i jej wpływu na niektóre hobby takie jak np. żeglarstwo.
+
+W API OpenMeteo dostępne były również informacje dotyczące kodów WMO (World Meteorological Organization), które w dwucyfrowych liczbach przedstawiają ogólny opis pogody. Wybrane kody przedstawione są na @wmo-codes. Kody WMO można pogrupować według kilku kategorii (np. 45-48 opisują mgłę, a 71-77 opady śniegu), ale ich dokładne znaczenie jest ściśle powiązane z danym kodem. Ze względu na duży trud z przedstawieniem tych informacji przy braku kolorów oraz ograniczonej rozdzielczości postanowiliśmy ominąć je na meteogramie.
+
+#figure(
+  rect(width: 60%, height: 5cm, stroke: 0.5pt)[#align(center + horizon)[Rysunek]],
+  caption: [Wybrane kody WMO z ich znaczeniami],
+) <wmo-codes>
+
+Ostatnim kluczowym elementem meteogramu był wybór zakresu godzin na nim widocznych. O ile widok prognozy dla całego tygodnia byłby najbardziej przydatny, to ze względu na ograniczoną rozdzielczość wyświetlacza konieczne było zawężenie przedziału do 24 godzin. Aby przy tak ograniczonym zakresie nadal zapewnić istotne dla użytkownika informacje zamiast zastosować zakres od północy do północy zakres godzin rozpoczyna się 3 godziny przed czasem obecnym. Pozwala to zarówno na pozyskanie informacji o dniu obecnym, jak i o dniu następnym w przypadku skorzystania z wyświetlacza wieczorem.
+
+Końcową wersję meteogramu zawierającą informacje o temperaturze, opadach oraz prędkości wiatru przedstawia @gui-weather-implemented.
+
+#figure(
+  image("figures/meteogram-implemented.png", height: 13cm),
+  caption: [Zaimplementowany projekt meteogramu],
+) <gui-weather-implemented>
+
 == Wyświetlacz e-papierowy #chapter-author([#todo[#leon]])
+
+== Bufor ekranu
 
 == Podgląd wyświetlacza urządzenia
 Podczas pracy jednym z kluczowych elementów okazało się umożliwienie podglądu wyświetlacza urządzenia. Dodanie takiej możliwości było niezbędne zarówno w celu przyspieszenia pracy jak i udostępnienia niezbędnych do rozwiązywania problemów z wyświetlaczem informacji na temat jego stanu. Dzięki możliwości podejrzenia oczekiwanego wyglądu wyświetlacza możliwe stało się odseparowanie problemów z zachowaniem samego wyświetlacza e-papierowego od zachowania biblioteki odpowiedzialnej za przygotowywanie bufora ekranu.
@@ -298,7 +371,7 @@ Działanie aplikacji jest proste. Na prośbę użytkownika wysyła ona zapytanie
 Przykładowe wykorzystanie aplikacji przedstawia @display-viewer-example. W tym przypadku została użyta do podglądu wyświetlania meteogramu dla przykładowych danych bez wykorzystania płytki. Wykorzystanie tego narzędzia znacząco przyspieszyło tempo testowania kodu interfejsu oraz umożliwiło weryfikację zachowania aplikacji mimo braku fizycznego wyświetlacza e-papierowego.
 
 #figure(
-  image("figures/display-viewer-example.png", height: 60%),
+  image("figures/display-viewer-example.png", height: 13cm),
   caption: [Przykład działania aplikacji do podglądu zawartości buforu ekranu],
 ) <display-viewer-example>
 

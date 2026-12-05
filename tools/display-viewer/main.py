@@ -1,7 +1,7 @@
 
 import threading
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 from urllib.request import urlopen, Request
 
 
@@ -94,6 +94,14 @@ class EpaperViewer:
             command=self.refresh
         )
         self.refresh_button.grid(row=2, column=4, padx=10)
+
+        self.save_button = ttk.Button(
+            controls,
+            text="Save PNG",
+            command=self.save_image,
+            state="disabled"
+        )
+        self.save_button.grid(row=2, column=5, padx=5)
 
         controls.columnconfigure(1, weight=1)
 
@@ -217,6 +225,26 @@ class EpaperViewer:
             return
 
         self.refresh_button.configure(state="normal")
+        self.save_button.configure(state="normal")
+
+    def save_image(self):
+        if self.image is None:
+            return
+
+        path = filedialog.asksaveasfilename(
+            parent=self.root,
+            title="Save framebuffer image",
+            defaultextension=".png",
+            filetypes=(("PNG image", "*.png"),),
+            initialfile="framebuffer.png"
+        )
+        if not path:
+            return
+
+        try:
+            self.image.write(path, format="png")
+        except tk.TclError as error:
+            messagebox.showerror("Save failed", str(error), parent=self.root)
 
     def show_error(self, error):
         self.status.set("Request failed")

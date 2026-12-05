@@ -101,7 +101,7 @@ fn build_forecast_url() -> Option<String<FORECAST_URL_CAPACITY>> {
 
     write!(
         url,
-        "https://api.open-meteo.com/v1/forecast?latitude={:.6}&longitude={:.6}&hourly=temperature_2m,precipitation_probability,precipitation,wind_speed_10m,weather_code&forecast_hours=24&timeformat=unixtime&timezone=auto&temperature_unit=celsius&wind_speed_unit=kmh&precipitation_unit=mm",
+        "https://api.open-meteo.com/v1/forecast?latitude={:.6}&longitude={:.6}&hourly=temperature_2m,precipitation_probability,precipitation,wind_speed_10m,weather_code&past_hours=3&forecast_hours=21&timeformat=unixtime&timezone=auto&temperature_unit=celsius&wind_speed_unit=kmh&precipitation_unit=mm",
         location.latitude(),
         location.longitude(),
     )

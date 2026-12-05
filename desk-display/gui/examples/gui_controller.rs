@@ -1,10 +1,14 @@
-use std::{io, thread};
+use std::{
+    io, thread,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use framebuffer::DoubleBuffer;
 use futures::executor::block_on;
 use gui::{GuiController, GuiEvent, PageNavigationEvent};
 use rss_parser::types::RssItem;
+use weather_parser::WeatherSnapshot;
 
 #[path = "utils/mod.rs"]
 mod utils;
@@ -46,14 +50,15 @@ fn main() -> io::Result<()> {
         sample_item(
             "Try the previous-page key",
             "https://example.com/articles/previous-page",
-            "The weather screen is currently a simple placeholder.",
+            "The weather view now displays the application's 24-hour forecast as a meteogram.",
             "Display Notes",
             (2026, 11, 24),
         ),
     ];
+    let weather_snapshot = sample_weather_snapshot();
     let mut controller = GuiController::new();
 
-    redraw(&mut controller, &items);
+    redraw(&mut controller, &items, &weather_snapshot);
     thread::spawn(|| {
         if let Err(error) = display_server::serve(&FRAME_BUFFERS) {
             eprintln!("Display server stopped: {error}");
@@ -81,13 +86,41 @@ fn main() -> io::Result<()> {
         };
 
         controller.handle_event(gui_event, &items);
-        redraw(&mut controller, &items);
+        redraw(&mut controller, &items, &weather_snapshot);
     }
 
     Ok(())
 }
 
-fn redraw(controller: &mut GuiController, rss_items: &[RssItem]) {
-    block_on(controller.draw(&FRAME_BUFFERS, rss_items))
+fn redraw(
+    controller: &mut GuiController,
+    rss_items: &[RssItem],
+    weather_snapshot: &WeatherSnapshot,
+) {
+    block_on(controller.draw(&FRAME_BUFFERS, rss_items, Some(weather_snapshot)))
         .expect("drawing the active GUI view to the framebuffer cannot fail");
+}
+
+fn sample_weather_snapshot() -> WeatherSnapshot {
+    WeatherSnapshot::new(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| {
+                i64::try_from(duration.as_secs())
+                    .unwrap_or(i64::MAX)
+                    .saturating_sub(3 * 3600)
+            })
+            .unwrap_or(0),
+        core::array::from_fn(|hour| 6.0 + ((hour * 7) % 19) as f32 * 0.5),
+        core::array::from_fn(|hour| ((hour * 17) % 101) as u8),
+        core::array::from_fn(|hour| {
+            if hour % 5 == 0 {
+                0.0
+            } else {
+                ((hour * 3) % 14) as f32 * 0.1
+            }
+        }),
+        core::array::from_fn(|hour| 2.0 + ((hour * 5) % 17) as f32 * 0.5),
+        core::array::from_fn(|hour| [0, 1, 2, 3, 45, 51, 61, 71, 80, 85, 95][hour % 11]),
+    )
 }

@@ -11,8 +11,9 @@ use embedded_graphics::{
 use framebuffer::{DoubleBuffer, PORTRAIT_HEIGHT, PORTRAIT_WIDTH};
 use heapless::String;
 use rss_parser::types::RssItem;
+use weather_parser::WeatherSnapshot;
 
-use crate::{PageNavigationEvent, RssItemList, RssItemListConfig};
+use crate::{PageNavigationEvent, RssItemList, RssItemListConfig, meteogram::Meteogram};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// The currently selected screen.
@@ -108,6 +109,7 @@ impl GuiController {
         &mut self,
         double_buffer: &DoubleBuffer,
         rss_items: &[RssItem],
+        weather_snapshot: Option<&WeatherSnapshot>,
     ) -> Result<u32, Infallible> {
         if !self.dirty {
             return Ok(double_buffer.version().await);
@@ -127,7 +129,7 @@ impl GuiController {
                         list.page_count(),
                     )?;
                 }
-                GuiView::Weather => self.draw_weather_view(&mut *back_buffer)?,
+                GuiView::Weather => self.draw_weather_view(&mut *back_buffer, weather_snapshot)?,
             }
         }
 
@@ -136,15 +138,47 @@ impl GuiController {
         Ok(version)
     }
 
-    fn draw_weather_view<T>(&self, target: &mut T) -> Result<(), T::Error>
+    fn draw_weather_view<T>(
+        &self,
+        target: &mut T,
+        weather_snapshot: Option<&WeatherSnapshot>,
+    ) -> Result<(), T::Error>
     where
         T: DrawTarget<Color = BinaryColor>,
     {
-        let text_style = MonoTextStyle::new(&FONT_6X10, BinaryColor::On);
-        Text::with_baseline("Weather view", Point::new(5, 5), text_style, Baseline::Top)
-            .draw(target)?;
+        if let Some(snapshot) = weather_snapshot {
+            return Meteogram::new(snapshot).draw_to(
+                target,
+                Rectangle::new(
+                    Point::zero(),
+                    Size::new(PORTRAIT_WIDTH as u32, PORTRAIT_HEIGHT as u32),
+                ),
+            );
+        }
 
-        Ok(())
+        let text_style = MonoTextStyle::new(&FONT_6X10, BinaryColor::On);
+        Text::with_baseline(
+            "WEATHER FORECAST",
+            Point::new(10, 12),
+            text_style,
+            Baseline::Top,
+        )
+        .draw(target)?;
+        Text::with_baseline(
+            "Forecast data is not available yet.",
+            Point::new(10, 38),
+            text_style,
+            Baseline::Top,
+        )
+        .draw(target)?;
+        Text::with_baseline(
+            "The 24-hour chart will appear after the first update.",
+            Point::new(10, 56),
+            text_style,
+            Baseline::Top,
+        )
+        .draw(target)
+        .map(|_| ())
     }
 
     fn draw_page_indicator<T>(
@@ -202,6 +236,7 @@ mod tests {
     use futures::executor::block_on;
     use heapless::String;
     use rss_parser::types::PubDate;
+    use weather_parser::WeatherSnapshot;
 
     fn sample_item(title: &str) -> RssItem {
         RssItem {
@@ -211,6 +246,17 @@ mod tests {
             author: String::try_from("Example Author").unwrap(),
             pub_date: Some(PubDate::new(2026, 11, 28).unwrap()),
         }
+    }
+
+    fn sample_weather_snapshot() -> WeatherSnapshot {
+        WeatherSnapshot::new(
+            1_700_000_000,
+            core::array::from_fn(|hour| 8.0 + hour as f32 * 0.4),
+            core::array::from_fn(|hour| (hour * 4) as u8),
+            core::array::from_fn(|hour| hour as f32 * 0.1),
+            core::array::from_fn(|hour| 3.0 + hour as f32 * 0.5),
+            core::array::from_fn(|hour| [0, 2, 3, 61, 71, 85, 95][hour % 7]),
+        )
     }
 
     #[test]
@@ -236,7 +282,7 @@ mod tests {
             );
             assert_eq!(gui.current_page(), 1);
             assert!(gui.is_dirty());
-            let mut version = gui.draw(&double_buffer, &rss_items).await.unwrap();
+            let mut version = gui.draw(&double_buffer, &rss_items, None).await.unwrap();
             assert!(!gui.is_dirty());
             let rss_frame = double_buffer.read_front().await.as_bytes().to_vec();
             while gui.current_page() + 1 < page_count {
@@ -244,7 +290,7 @@ mod tests {
                     GuiEvent::RssPageNavigation(PageNavigationEvent::Next),
                     &rss_items,
                 );
-                version = gui.draw(&double_buffer, &rss_items).await.unwrap();
+                version = gui.draw(&double_buffer, &rss_items, None).await.unwrap();
             }
             assert_eq!(gui.current_page() + 1, page_count);
             gui.handle_event(
@@ -252,12 +298,15 @@ mod tests {
                 &rss_items,
             );
             assert!(!gui.is_dirty());
-            assert_eq!(gui.draw(&double_buffer, &rss_items).await.unwrap(), version);
+            assert_eq!(
+                gui.draw(&double_buffer, &rss_items, None).await.unwrap(),
+                version
+            );
             assert_eq!(double_buffer.version().await, version);
 
             gui.invalidate();
             assert!(gui.is_dirty());
-            gui.draw(&double_buffer, &rss_items).await.unwrap();
+            gui.draw(&double_buffer, &rss_items, None).await.unwrap();
             assert!(!gui.is_dirty());
 
             gui.handle_event(GuiEvent::ToggleView, &rss_items);
@@ -268,7 +317,7 @@ mod tests {
                 &rss_items,
             );
             assert_eq!(gui.current_page() + 1, page_count);
-            version = gui.draw(&double_buffer, &rss_items).await.unwrap();
+            version = gui.draw(&double_buffer, &rss_items, None).await.unwrap();
             let weather_frame = double_buffer.read_front().await.as_bytes().to_vec();
 
             assert_eq!(double_buffer.version().await, version);
@@ -326,10 +375,41 @@ mod tests {
             assert!(gui.current_page() > 0);
 
             gui.invalidate();
-            gui.draw(&double_buffer, &replacement_items).await.unwrap();
+            gui.draw(&double_buffer, &replacement_items, None)
+                .await
+                .unwrap();
 
             assert_eq!(gui.current_page(), 0);
             assert!(!gui.is_dirty());
         });
+    }
+
+    #[test]
+    fn weather_view_draws_empty_state_and_forecast_chart() {
+        block_on(async {
+            let double_buffer = DoubleBuffer::new(0);
+            let rss_items = [];
+            let mut gui = GuiController::new();
+            gui.handle_event(GuiEvent::ToggleView, &rss_items);
+
+            gui.draw(&double_buffer, &rss_items, None).await.unwrap();
+            let empty_state = double_buffer.read_front().await.as_bytes().to_vec();
+            let empty_state_pixels = count_on_pixels(&empty_state);
+            assert!(empty_state_pixels > 0);
+
+            let snapshot = sample_weather_snapshot();
+            gui.invalidate();
+            gui.draw(&double_buffer, &rss_items, Some(&snapshot))
+                .await
+                .unwrap();
+            let chart = double_buffer.read_front().await.as_bytes().to_vec();
+
+            assert_ne!(empty_state, chart);
+            assert!(count_on_pixels(&chart) > empty_state_pixels);
+        });
+    }
+
+    fn count_on_pixels(frame: &[u8]) -> u32 {
+        frame.iter().map(|byte| (!byte).count_ones()).sum::<u32>()
     }
 }

@@ -1,0 +1,53 @@
+<html>
+<body>
+  <style>
+    main {
+      width: 480px;
+      height: 800px;
+      border-style: solid;
+      font-size: xx-large;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-family: monospace;
+    }
+    ul {
+      list-style-type: none;
+      padding-left: 0;
+    }
+    li {
+      border-style: solid;
+      margin: 2px;
+      padding-left: 15px;
+      padding-right: 15px;
+      display: flex;
+      justify-content: space-between;
+      height: 100px;
+    }
+    #details {
+      border-style: solid;
+      margin: 2px;
+      display: flex;
+
+    }
+    #qr-code {
+      width: 100px;
+      height: 100px;
+      border-style: solid;
+      margin: 2px;
+    }
+  </style>
+  <main>
+    <ul>
+      <li style="text-decoration: underline;"><span class="title">Tytuł</span><span class="date">22.02.2011</span></li>
+      <li><span class="title">Tytuł</span><span class="date">23.01.2011</span></li>
+      <li><span class="title">Tytuł</span><span class="date">17.12.2010</span></li>
+      <li><span class="title">Tytuł</span><span class="date">05.12.2010</span></li>
+    </ul>
+    <div id="details">
+      <div id="qr-code">KOD QR</div>
+      <div id="description">Krótki opis elementu.</div>
+    </div>
+  </main>
+</body>
+</html>

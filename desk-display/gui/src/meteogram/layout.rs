@@ -95,15 +95,7 @@ impl ScreenLayoutConfig {
         precipitation_title_to_chart_spacing: 6,
         precipitation_chart_spacing: 1,
     };
-}
 
-impl Default for ScreenLayoutConfig {
-    fn default() -> Self {
-        Self::DEFAULT
-    }
-}
-
-impl ScreenLayoutConfig {
     fn dimensions(self, viewport: Viewport) -> ScreenDimensions {
         let title_height = viewport.scale_y(self.title_height as f32);
         let title_to_chart_spacing = viewport.scale_y(self.title_to_chart_spacing as f32);
@@ -135,15 +127,7 @@ impl ScreenLayoutConfig {
             .saturating_add(FONT_6X13_BOLD.character_size.height)
             .saturating_add(viewport.scale_y(HEADER_BOTTOM_PADDING));
         let section_spacing = viewport.scale_y(self.section_spacing as f32);
-        let content_height = header_height
-            .saturating_add(section_spacing)
-            .saturating_add(large_section_height)
-            .saturating_add(section_spacing)
-            .saturating_add(precipitation_height)
-            .saturating_add(section_spacing)
-            .saturating_add(large_section_height);
-
-        ScreenDimensions {
+        let mut dimensions = ScreenDimensions {
             header_height,
             section_spacing,
             large_chart_top,
@@ -156,48 +140,65 @@ impl ScreenLayoutConfig {
             precipitation_amount_height,
             precipitation_chart_spacing,
             precipitation_height,
-            content_height,
-        }
+            content_height: 0,
+        };
+        dimensions.content_height =
+            content_height(header_height, section_spacing, &SECTION_KINDS, dimensions);
+        dimensions
     }
 
     fn minimum_screen_height(self) -> Option<u32> {
-        let mut height = ScreenLayout::MINIMUM_SUPPORTED_HEIGHT;
-        // Vertical dimensions scale with the candidate height, so find their fixed point.
-        loop {
+        let dimensions_at_height = |height| {
             let viewport = Viewport::new(Rectangle::new(
                 Point::zero(),
                 Size::new(ScreenLayout::MINIMUM_WIDTH, height),
             ));
-            let required = self.dimensions(viewport).content_height;
-            if required <= height {
-                return Some(height);
-            }
-            // The font heights exceed the rounding error when scaled dimensions grow by a full
-            // reference height, so such a layout cannot converge once it exceeds the floor.
-            if self.scaled_height_units() >= Viewport::REFERENCE_HEIGHT as u64 {
-                return None;
-            }
-            let next_height = required.max(ScreenLayout::MINIMUM_SUPPORTED_HEIGHT);
-            if next_height > ScreenLayout::MAXIMUM_SUPPORTED_HEIGHT {
-                return None;
-            }
-            height = next_height;
+            self.dimensions(viewport)
+        };
+        let fits_at_height = |height| dimensions_at_height(height).content_height <= height;
+        let content_height_at = |height| dimensions_at_height(height).content_height;
+        let minimum = ScreenLayout::MINIMUM_SUPPORTED_HEIGHT;
+        let maximum = ScreenLayout::MAXIMUM_SUPPORTED_HEIGHT;
+
+        if !fits_at_height(maximum) {
+            return None;
         }
+
+        find_minimum_fitting_height(minimum, maximum, &fits_at_height, &content_height_at)
+    }
+}
+
+impl Default for ScreenLayoutConfig {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+fn find_minimum_fitting_height<F, C>(
+    low: u32,
+    high: u32,
+    fits_at_height: &F,
+    content_height_at: &C,
+) -> Option<u32>
+where
+    F: Fn(u32) -> bool,
+    C: Fn(u32) -> u32,
+{
+    // Independent rounding can make the fit predicate toggle; content dimensions remain monotonic.
+    if content_height_at(low) > high {
+        return None;
+    }
+    if fits_at_height(low) {
+        return Some(low);
+    }
+    if low == high {
+        return None;
     }
 
-    fn scaled_height_units(self) -> u64 {
-        // Weights count repeated charts, spacings, and padding in the total content height.
-        HEADER_TEXT_PADDING as u64
-            + HEADER_BOTTOM_PADDING as u64
-            + 3 * self.section_spacing as u64
-            + 5 * self.title_height as u64
-            + 3 * self.title_to_chart_spacing as u64
-            + 2 * self.large_chart_height as u64
-            + 2 * self.small_chart_height as u64
-            + 4 * HOUR_AXIS_LABEL_OFFSET as u64
-            + 2 * self.precipitation_title_to_chart_spacing as u64
-            + self.precipitation_chart_spacing as u64
-    }
+    let middle = low + (high - low) / 2;
+    find_minimum_fitting_height(low, middle, fits_at_height, content_height_at).or_else(|| {
+        find_minimum_fitting_height(middle + 1, high, fits_at_height, content_height_at)
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -261,11 +262,96 @@ enum SectionKind {
     Wind,
 }
 
+const SECTION_KINDS: [SectionKind; 3] = [
+    SectionKind::Temperature,
+    SectionKind::Precipitation,
+    SectionKind::Wind,
+];
+const SECTION_COUNT: usize = SECTION_KINDS.len();
+const MAX_TRACKED_BOUNDS_PER_SECTION: usize = 2;
+const HEADER_TRACKED_BOUNDS_COUNT: usize = 1;
+const TRACKED_BOUNDS_CAPACITY: usize =
+    HEADER_TRACKED_BOUNDS_COUNT + SECTION_COUNT * MAX_TRACKED_BOUNDS_PER_SECTION;
+
+#[derive(Clone, Copy)]
+struct TrackedBoundsLayout {
+    y_offset: u32,
+    height: u32,
+}
+
+#[derive(Clone, Copy)]
+struct SectionLayout {
+    height: u32,
+    tracked_bounds: [Option<TrackedBoundsLayout>; MAX_TRACKED_BOUNDS_PER_SECTION],
+}
+
+fn section_layout(kind: SectionKind, dimensions: ScreenDimensions) -> SectionLayout {
+    match kind {
+        SectionKind::Header => SectionLayout {
+            height: dimensions.header_height,
+            tracked_bounds: [
+                Some(TrackedBoundsLayout {
+                    y_offset: 0,
+                    height: dimensions.header_height,
+                }),
+                None,
+            ],
+        },
+        SectionKind::Temperature | SectionKind::Wind => SectionLayout {
+            height: dimensions.large_section_height,
+            tracked_bounds: [
+                Some(TrackedBoundsLayout {
+                    y_offset: 0,
+                    height: dimensions.large_section_height,
+                }),
+                None,
+            ],
+        },
+        SectionKind::Precipitation => SectionLayout {
+            height: dimensions.precipitation_height,
+            tracked_bounds: [
+                Some(TrackedBoundsLayout {
+                    y_offset: 0,
+                    height: dimensions.precipitation_chance_height,
+                }),
+                Some(TrackedBoundsLayout {
+                    y_offset: dimensions
+                        .precipitation_chance_height
+                        .saturating_add(dimensions.precipitation_chart_spacing),
+                    height: dimensions.precipitation_amount_height,
+                }),
+            ],
+        },
+    }
+}
+
+fn content_height(
+    header_height: u32,
+    section_spacing: u32,
+    section_kinds: &[SectionKind],
+    dimensions: ScreenDimensions,
+) -> u32 {
+    section_kinds.iter().fold(header_height, |height, kind| {
+        height
+            .saturating_add(section_spacing)
+            .saturating_add(section_layout(*kind, dimensions).height)
+    })
+}
+
 #[derive(Clone, Copy)]
 struct TrackedBounds<'a> {
     cell: &'a Cell<Rectangle>,
     y_offset: u32,
     height: u32,
+}
+
+#[derive(Clone, Copy)]
+struct SectionContext<'a> {
+    viewport: Viewport,
+    dimensions: ScreenDimensions,
+    chart_geometry: ChartGeometry,
+    snapshot: &'a WeatherSnapshot,
+    time: &'a ForecastTime,
 }
 
 struct SectionView<'a> {
@@ -276,7 +362,7 @@ struct SectionView<'a> {
     snapshot: &'a WeatherSnapshot,
     time: &'a ForecastTime,
     bounds: Rectangle,
-    tracked_bounds: [Option<TrackedBounds<'a>>; 2],
+    tracked_bounds: [Option<TrackedBounds<'a>>; MAX_TRACKED_BOUNDS_PER_SECTION],
 }
 
 impl<'a> SectionView<'a> {
@@ -284,25 +370,21 @@ impl<'a> SectionView<'a> {
         kind: SectionKind,
         top: u32,
         height: u32,
-        viewport: Viewport,
-        dimensions: ScreenDimensions,
-        chart_geometry: ChartGeometry,
-        snapshot: &'a WeatherSnapshot,
-        time: &'a ForecastTime,
-        tracked_bounds: [Option<TrackedBounds<'a>>; 2],
+        context: SectionContext<'a>,
+        tracked_bounds: [Option<TrackedBounds<'a>>; MAX_TRACKED_BOUNDS_PER_SECTION],
     ) -> Self {
-        let origin = viewport.bounds().top_left;
+        let origin = context.viewport.bounds().top_left;
         let bounds = Rectangle::new(
             Point::new(origin.x, origin.y.saturating_add(to_i32(top))),
-            Size::new(viewport.width(), height),
+            Size::new(context.viewport.width(), height),
         );
         let section = Self {
             kind,
-            viewport,
-            dimensions,
-            chart_geometry,
-            snapshot,
-            time,
+            viewport: context.viewport,
+            dimensions: context.dimensions,
+            chart_geometry: context.chart_geometry,
+            snapshot: context.snapshot,
+            time: context.time,
             bounds,
             tracked_bounds,
         };
@@ -508,12 +590,14 @@ impl Drawable for SectionView<'_> {
 }
 
 struct ComposedSections<'a> {
-    sections: [SectionView<'a>; 4],
+    header: SectionView<'a>,
+    sections: [SectionView<'a>; SECTION_COUNT],
     bounds: Rectangle,
 }
 
 impl View for ComposedSections<'_> {
     fn translate_impl(&mut self, by: Point) {
+        self.header.translate_impl(by);
         for section in &mut self.sections {
             section.translate_impl(by);
         }
@@ -534,6 +618,7 @@ impl Drawable for ComposedSections<'_> {
     where
         T: DrawTarget<Color = Self::Color>,
     {
+        self.header.draw(target)?;
         for section in &self.sections {
             section.draw(target)?;
         }
@@ -546,88 +631,67 @@ fn composed_sections<'a>(
     config: ScreenLayoutConfig,
     snapshot: &'a WeatherSnapshot,
     time: &'a ForecastTime,
-    anchors: Option<&'a [Cell<Rectangle>; 5]>,
+    anchors: Option<&'a [Cell<Rectangle>; TRACKED_BOUNDS_CAPACITY]>,
 ) -> ComposedSections<'a> {
     let dimensions = config.dimensions(viewport);
-    let chart_geometry = ChartGeometry::new(viewport, config);
-    let section_heights = [
-        dimensions.header_height,
-        dimensions.large_section_height,
-        dimensions.precipitation_height,
-        dimensions.large_section_height,
-    ];
-    let mut section_tops = [0; 4];
-    let mut content_height: u32 = 0;
-    for (index, height) in section_heights.into_iter().enumerate() {
-        section_tops[index] = content_height;
-        content_height = content_height.saturating_add(height);
-        if index + 1 < section_heights.len() {
-            content_height = content_height.saturating_add(dimensions.section_spacing);
-        }
-    }
+    let context = SectionContext {
+        viewport,
+        dimensions,
+        chart_geometry: ChartGeometry::new(viewport, config),
+        snapshot,
+        time,
+    };
+    let mut next_anchor_index = 0;
+    let header_layout = section_layout(SectionKind::Header, dimensions);
+    let header = SectionView::new(
+        SectionKind::Header,
+        0,
+        header_layout.height,
+        context,
+        tracked_bounds_for_layout(anchors, &mut next_anchor_index, header_layout),
+    );
 
+    let mut previous_bottom = header_layout.height;
     let sections = core::array::from_fn(|index| {
-        let tracked_bounds = match index {
-            0 => [
-                tracked_bounds(anchors, 0, 0, dimensions.header_height),
-                None,
-            ],
-            1 => [
-                tracked_bounds(anchors, 1, 0, dimensions.large_section_height),
-                None,
-            ],
-            2 => [
-                tracked_bounds(anchors, 2, 0, dimensions.precipitation_chance_height),
-                tracked_bounds(
-                    anchors,
-                    3,
-                    dimensions
-                        .precipitation_chance_height
-                        .saturating_add(dimensions.precipitation_chart_spacing),
-                    dimensions.precipitation_amount_height,
-                ),
-            ],
-            _ => [
-                tracked_bounds(anchors, 4, 0, dimensions.large_section_height),
-                None,
-            ],
-        };
-        let kind = [
-            SectionKind::Header,
-            SectionKind::Temperature,
-            SectionKind::Precipitation,
-            SectionKind::Wind,
-        ][index];
+        let kind = SECTION_KINDS[index];
+        let layout = section_layout(kind, dimensions);
+        let top = previous_bottom.saturating_add(dimensions.section_spacing);
+        previous_bottom = top.saturating_add(layout.height);
         SectionView::new(
             kind,
-            section_tops[index],
-            section_heights[index],
-            viewport,
-            dimensions,
-            chart_geometry,
-            snapshot,
-            time,
-            tracked_bounds,
+            top,
+            layout.height,
+            context,
+            tracked_bounds_for_layout(anchors, &mut next_anchor_index, layout),
         )
     });
     let origin = viewport.bounds().top_left;
 
     ComposedSections {
+        header,
         sections,
-        bounds: Rectangle::new(origin, Size::new(viewport.width(), content_height)),
+        bounds: Rectangle::new(
+            origin,
+            Size::new(viewport.width(), dimensions.content_height),
+        ),
     }
 }
 
-fn tracked_bounds<'a>(
-    anchors: Option<&'a [Cell<Rectangle>; 5]>,
-    index: usize,
-    y_offset: u32,
-    height: u32,
-) -> Option<TrackedBounds<'a>> {
-    anchors.map(|anchors| TrackedBounds {
-        cell: &anchors[index],
-        y_offset,
-        height,
+fn tracked_bounds_for_layout<'a>(
+    anchors: Option<&'a [Cell<Rectangle>; TRACKED_BOUNDS_CAPACITY]>,
+    next_anchor_index: &mut usize,
+    layout: SectionLayout,
+) -> [Option<TrackedBounds<'a>>; MAX_TRACKED_BOUNDS_PER_SECTION] {
+    layout.tracked_bounds.map(|tracked| {
+        tracked.and_then(|tracked| {
+            let index = *next_anchor_index;
+            *next_anchor_index += 1;
+            anchors.map(|anchors| TrackedBounds {
+                cell: &anchors[index],
+                y_offset: tracked.y_offset,
+                height: tracked.height,
+            })
+        })
     })
 }
 
@@ -646,8 +710,7 @@ mod tests {
         let dimensions = config.dimensions(viewport);
         let snapshot = WeatherSnapshot::new(0, [0.0; 24], [0; 24], [0.0; 24], [0.0; 24], [0; 24]);
         let time = ForecastTime::new(0, 0);
-        let anchors = core::array::from_fn(|_| Cell::new(Rectangle::zero()));
-        let _sections = composed_sections(viewport, config, &snapshot, &time, Some(&anchors));
+        let sections = composed_sections(viewport, config, &snapshot, &time, None);
 
         assert_eq!(dimensions.large_chart_height, 150);
         assert_eq!(dimensions.small_chart_height, 45);
@@ -655,11 +718,83 @@ mod tests {
         assert_eq!(dimensions.precipitation_chance_height, 102);
         assert_eq!(dimensions.precipitation_amount_height, 77);
         assert_eq!(dimensions.precipitation_height, 180);
+        assert_eq!(sections.sections.len(), SECTION_COUNT);
+    }
 
-        let expected_y = [0, 43, 246, 349, 438];
-        for (index, expected) in expected_y.into_iter().enumerate() {
-            assert_eq!(anchors[index].get().top_left.y, expected);
+    #[test]
+    fn section_positions_and_content_height_follow_layout_invariants() {
+        let viewport = Viewport::new(Rectangle::new(Point::zero(), Size::new(480, 800)));
+        let config = ScreenLayoutConfig::default();
+        let dimensions = config.dimensions(viewport);
+        let snapshot = WeatherSnapshot::new(0, [0.0; 24], [0; 24], [0.0; 24], [0.0; 24], [0; 24]);
+        let time = ForecastTime::new(0, 0);
+        let sections = composed_sections(viewport, config, &snapshot, &time, None);
+
+        assert_eq!(sections.header.bounds().top_left.y, 0);
+        assert!(sections.header.bounds().size.height > 0);
+        let first = sections.sections.first().unwrap().bounds();
+        assert_eq!(
+            first.top_left.y,
+            sections.header.bounds().size.height as i32 + dimensions.section_spacing as i32
+        );
+
+        for (section, kind) in sections.sections.iter().zip(SECTION_KINDS) {
+            let bounds = section.bounds();
+            assert!(bounds.size.height > 0);
+            assert_eq!(bounds.size.height, section_layout(kind, dimensions).height);
         }
+        for adjacent in sections.sections.windows(2) {
+            let previous = adjacent[0].bounds();
+            let following = adjacent[1].bounds();
+            let expected_top = previous
+                .top_left
+                .y
+                .saturating_add(previous.size.height as i32)
+                .saturating_add(dimensions.section_spacing as i32);
+            assert!(following.top_left.y >= previous.top_left.y + previous.size.height as i32);
+            assert_eq!(following.top_left.y, expected_top);
+        }
+
+        let final_bottom = sections
+            .sections
+            .last()
+            .map(|section| {
+                let bounds = section.bounds();
+                bounds.top_left.y.saturating_add(bounds.size.height as i32)
+            })
+            .unwrap_or(sections.header.bounds().size.height as i32);
+        assert_eq!(sections.bounds.size.height as i32, final_bottom);
+        assert_eq!(dimensions.content_height as i32, final_bottom);
+    }
+
+    #[test]
+    fn adding_a_section_adds_its_height_and_preceding_spacing() {
+        let viewport = Viewport::new(Rectangle::new(Point::zero(), Size::new(480, 800)));
+        let config = ScreenLayoutConfig::default();
+        let dimensions = config.dimensions(viewport);
+        let mut expanded_kinds = [SectionKind::Temperature; SECTION_COUNT + 1];
+        expanded_kinds[..SECTION_COUNT].copy_from_slice(&SECTION_KINDS);
+        expanded_kinds[SECTION_COUNT] = SECTION_KINDS[0];
+
+        let current_height = content_height(
+            dimensions.header_height,
+            dimensions.section_spacing,
+            &SECTION_KINDS,
+            dimensions,
+        );
+        let expanded_height = content_height(
+            dimensions.header_height,
+            dimensions.section_spacing,
+            &expanded_kinds,
+            dimensions,
+        );
+
+        assert_eq!(
+            expanded_height,
+            current_height
+                + dimensions.section_spacing
+                + section_layout(SECTION_KINDS[0], dimensions).height
+        );
     }
 
     #[test]
@@ -721,27 +856,28 @@ mod tests {
         let config = ScreenLayoutConfig::default();
         let snapshot = WeatherSnapshot::new(0, [0.0; 24], [0; 24], [0.0; 24], [0.0; 24], [0; 24]);
         let time = ForecastTime::new(0, 0);
-        let default_anchors = core::array::from_fn(|_| Cell::new(Rectangle::zero()));
-        let wider_anchors = core::array::from_fn(|_| Cell::new(Rectangle::zero()));
-        let _default_sections =
-            composed_sections(viewport, config, &snapshot, &time, Some(&default_anchors));
+        let default_sections = composed_sections(viewport, config, &snapshot, &time, None);
         let wider_config = ScreenLayoutConfig {
             section_spacing: config.section_spacing + 5,
             ..config
         };
-        let _wider_sections = composed_sections(
-            viewport,
-            wider_config,
-            &snapshot,
-            &time,
-            Some(&wider_anchors),
-        );
+        let wider_sections = composed_sections(viewport, wider_config, &snapshot, &time, None);
 
-        for (index, offset) in [0, 5, 10, 10, 15].into_iter().enumerate() {
-            let default = default_anchors[index].get();
-            let wider = wider_anchors[index].get();
-            assert_eq!(wider.top_left.y, default.top_left.y + offset);
-            assert_eq!(wider.size, default.size);
+        assert_eq!(
+            wider_sections.header.bounds().top_left.y,
+            default_sections.header.bounds().top_left.y
+        );
+        for (index, (default, wider)) in default_sections
+            .sections
+            .iter()
+            .zip(wider_sections.sections.iter())
+            .enumerate()
+        {
+            assert_eq!(
+                wider.bounds().top_left.y,
+                default.bounds().top_left.y + (index as i32 + 1) * 5
+            );
+            assert_eq!(wider.bounds().size, default.bounds().size);
         }
     }
 
@@ -784,6 +920,16 @@ mod tests {
     fn minimum_dimensions_include_the_configured_content_and_supported_floor() {
         let config = ScreenLayoutConfig::default();
         let minimum_height = config.minimum_screen_height().unwrap();
+        assert!(minimum_height >= ScreenLayout::MINIMUM_SUPPORTED_HEIGHT);
+        assert!(
+            config
+                .dimensions(Viewport::new(Rectangle::new(
+                    Point::zero(),
+                    Size::new(ScreenLayout::MINIMUM_WIDTH, minimum_height),
+                )))
+                .content_height
+                <= minimum_height
+        );
         assert!(ScreenLayout::fits(
             Rectangle::new(
                 Point::zero(),
@@ -822,7 +968,7 @@ mod tests {
     }
 
     #[test]
-    fn minimum_height_converges_for_layouts_near_the_scaling_limit() {
+    fn minimum_height_search_finds_first_fit_when_rounding_breaks_monotonicity() {
         let config = ScreenLayoutConfig {
             large_chart_height: 261,
             ..ScreenLayoutConfig::default()
@@ -830,6 +976,22 @@ mod tests {
 
         let minimum_height = config.minimum_screen_height().unwrap();
         assert!(minimum_height < ScreenLayout::MAXIMUM_SUPPORTED_HEIGHT);
+        let fits_at_height = |height| {
+            let viewport = Viewport::new(Rectangle::new(
+                Point::zero(),
+                Size::new(ScreenLayout::MINIMUM_WIDTH, height),
+            ));
+            config.dimensions(viewport).content_height <= height
+        };
+        assert!(fits_at_height(minimum_height));
+        assert!(
+            (ScreenLayout::MINIMUM_SUPPORTED_HEIGHT..minimum_height)
+                .all(|height| !fits_at_height(height))
+        );
+        assert!(
+            (minimum_height..minimum_height + 1_000)
+                .any(|height| fits_at_height(height) && !fits_at_height(height + 1))
+        );
         assert!(ScreenLayout::fits(
             Rectangle::new(
                 Point::zero(),
@@ -840,26 +1002,30 @@ mod tests {
     }
 
     #[test]
-    fn minimum_height_reports_unconvergent_configurations_as_unfit() {
+    fn minimum_height_uses_calculated_dimensions_at_the_supported_maximum() {
         let config = ScreenLayoutConfig {
             large_chart_height: 262,
             ..ScreenLayoutConfig::default()
         };
-
-        assert_eq!(
-            config.scaled_height_units(),
-            Viewport::REFERENCE_HEIGHT as u64
-        );
-        assert!(config.minimum_screen_height().is_none());
-        assert!(!ScreenLayout::fits(
-            Rectangle::new(
-                Point::zero(),
-                Size::new(
-                    ScreenLayout::MINIMUM_WIDTH,
-                    ScreenLayout::MAXIMUM_SUPPORTED_HEIGHT
-                ),
-            ),
-            config,
+        let maximum = ScreenLayout::MAXIMUM_SUPPORTED_HEIGHT;
+        let maximum_viewport = Viewport::new(Rectangle::new(
+            Point::zero(),
+            Size::new(ScreenLayout::MINIMUM_WIDTH, maximum),
         ));
+        let maximum_fits = config.dimensions(maximum_viewport).content_height <= maximum;
+        let minimum_height = config.minimum_screen_height();
+
+        assert_eq!(minimum_height.is_some(), maximum_fits);
+        assert_eq!(
+            ScreenLayout::fits(maximum_viewport.bounds(), config),
+            maximum_fits
+        );
+        if let Some(minimum_height) = minimum_height {
+            let viewport = Viewport::new(Rectangle::new(
+                Point::zero(),
+                Size::new(ScreenLayout::MINIMUM_WIDTH, minimum_height),
+            ));
+            assert!(config.dimensions(viewport).content_height <= minimum_height);
+        }
     }
 }

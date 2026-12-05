@@ -54,13 +54,13 @@
         <p>These are board's Access Point credentials. These are what you'll use to connect to the board from your computer. They are read-only, so you won't accidentally lose access to this page.</p>
         
         <label for="ssid">Board's SSID</label>
-        <input name="ssid" type="text" readonly>
+        <input name="ssid" type="text" readonly value="{{WIFI_SSID}}">
 
         <label for="password">Password</label>
-        <input name="password" type="password" readonly>
+        <input name="password" type="text" readonly value="{{WIFI_PASSWORD}}">
 
         <label for="ip">Static IP Address</label>
-        <input name="ip" type="text" readonly>
+        <input name="ip" type="text" readonly value="{{AP_IP}}">
     </form>
 
     <form name="Public WiFi" method="POST" action="/save-wifi" style="margin-bottom: 5px;">
@@ -135,7 +135,7 @@ https://example.com/rss.xml
         function isJustWhitespace(str) { return /^\s*$/.test(str) }
     </script>
     <script id="populate" defer>
-        const board_ip = "http://192.168.2.1:8080"
+        const board_ip = `http://${document.querySelector('input[name="ip"]').value}:8080`;
         
         document.addEventListener("DOMContentLoaded", async () => {
             console.log("Fetching wifi and RSS...")

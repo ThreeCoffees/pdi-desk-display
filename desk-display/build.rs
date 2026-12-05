@@ -1,5 +1,6 @@
 fn main() {
     setup_env();
+    preprocess_config_html();
     linker_be_nice();
     println!("cargo:rustc-link-arg-tests=-Tembedded-test.x");
     println!("cargo:rustc-link-arg=-Tdefmt.x");
@@ -13,6 +14,7 @@ fn setup_env() {
     dotenvy::dotenv().expect("Failed to load .env");
 
     for key in ["WIFI_SSID", "WIFI_PASSWORD"] {
+        println!("cargo:rerun-if-env-changed={key}");
         let value =
             std::env::var(key).unwrap_or_else(|_| panic!("Missing environment variable: {key}"));
         println!("cargo:rustc-env={key}={value}");
@@ -26,6 +28,7 @@ fn setup_env() {
         ("DHCP_CLIENT_IP", None),
         ("DHCP_POOL_END", Some("192.168.2.200")),
     ] {
+        println!("cargo:rerun-if-env-changed={key}");
         let value = match std::env::var(key) {
             Ok(v) => v,
             Err(_) => {
@@ -38,6 +41,60 @@ fn setup_env() {
         };
         println!("cargo:rustc-env={key}={value}");
     }
+}
+
+fn preprocess_config_html() {
+    println!("cargo:rerun-if-changed=web/config.html");
+
+    let manifest_dir =
+        std::env::var_os("CARGO_MANIFEST_DIR").expect("Cargo did not provide CARGO_MANIFEST_DIR");
+    let manifest_dir = std::path::PathBuf::from(manifest_dir);
+    let config_path = manifest_dir.join("web/config.html");
+    let mut html = std::fs::read_to_string(&config_path)
+        .unwrap_or_else(|error| panic!("Failed to read {}: {error}", config_path.display()));
+    let ap_ip = std::env::var("AP_IP").expect("Missing environment variable: AP_IP");
+    let escaped_ap_ip = escape_html_attribute(&ap_ip);
+    html = replace_once(&html, "{{AP_IP}}", &escaped_ap_ip);
+
+    let wifi_ssid = std::env::var("WIFI_SSID").expect("Missing environment variable: WIFI_SSID");
+    let wifi_password =
+        std::env::var("WIFI_PASSWORD").expect("Missing environment variable: WIFI_PASSWORD");
+    let escaped_wifi_ssid = escape_html_attribute(&wifi_ssid);
+    html = replace_once(&html, "{{WIFI_SSID}}", &escaped_wifi_ssid);
+    let escaped_wifi_password = escape_html_attribute(&wifi_password);
+    html = replace_once(&html, "{{WIFI_PASSWORD}}", &escaped_wifi_password);
+
+    let cfg = minify_html::Cfg {
+        minify_js: true,
+        minify_css: true,
+        ..Default::default()
+    };
+    let minified = minify_html::minify(html.as_bytes(), &cfg);
+
+    let output_dir = manifest_dir.join("web/out");
+    std::fs::create_dir_all(&output_dir)
+        .unwrap_or_else(|error| panic!("Failed to create {}: {error}", output_dir.display()));
+    let output_path = output_dir.join("config.html");
+    std::fs::write(&output_path, minified)
+        .unwrap_or_else(|error| panic!("Failed to write {}: {error}", output_path.display()));
+}
+
+fn replace_once(source: &str, marker: &str, replacement: &str) -> String {
+    let occurrences = source.matches(marker).count();
+    assert_eq!(
+        occurrences, 1,
+        "Expected exactly one occurrence of environment placeholder {marker:?}, found {occurrences}"
+    );
+    source.replacen(marker, replacement, 1)
+}
+
+fn escape_html_attribute(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn linker_be_nice() {

@@ -52,7 +52,7 @@ async fn main(spawner: Spawner) -> ! {
 
     info!("Embassy initialized!");
 
-    let app_state = AppState::new();
+    let mut app_state = AppState::new();
     let button_config = InputConfig::default().with_pull(Pull::Up);
     buttons::start(
         spawner,
@@ -74,5 +74,5 @@ async fn main(spawner: Spawner) -> ! {
 
     spawner.spawn(start_network(spawner, peripherals.WIFI).unwrap());
 
-    app::run(&app_state).await
+    app::run(&mut app_state).await
 }

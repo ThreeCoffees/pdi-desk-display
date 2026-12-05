@@ -11,34 +11,33 @@ use crate::{
     display::DISPLAY,
 };
 
-pub async fn run(app_state: &AppState) -> ! {
+pub async fn run(app_state: &mut AppState) -> ! {
     let mut gui_controller = GuiController::new();
-    {
-        let rss_items = app_state.rss_items();
-        let weather_snapshot = app_state.weather_snapshot();
-        gui_controller
-            .draw(&DISPLAY, &rss_items, weather_snapshot.as_ref())
-            .await
-            .unwrap();
-    }
+    let rss_items = app_state.rss_items();
+    let weather_snapshot = app_state.weather_snapshot();
+    gui_controller
+        .draw(&DISPLAY, rss_items, weather_snapshot.as_ref())
+        .await
+        .unwrap();
 
     loop {
-        match app_state.apply_event(events::APP_EVENTS.receive().await) {
+        let event = events::APP_EVENTS.receive().await;
+        match app_state.apply_event(event) {
             AppEffect::Redraw => {
                 gui_controller.invalidate();
                 let rss_items = app_state.rss_items();
                 let weather_snapshot = app_state.weather_snapshot();
                 gui_controller
-                    .draw(&DISPLAY, &rss_items, weather_snapshot.as_ref())
+                    .draw(&DISPLAY, rss_items, weather_snapshot.as_ref())
                     .await
                     .unwrap();
             }
             AppEffect::ButtonPressed(button) => {
                 let rss_items = app_state.rss_items();
                 let weather_snapshot = app_state.weather_snapshot();
-                gui_controller.handle_event(gui_event_for_button(button), &rss_items);
+                gui_controller.handle_event(gui_event_for_button(button), rss_items);
                 gui_controller
-                    .draw(&DISPLAY, &rss_items, weather_snapshot.as_ref())
+                    .draw(&DISPLAY, rss_items, weather_snapshot.as_ref())
                     .await
                     .unwrap();
             }

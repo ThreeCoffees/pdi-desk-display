@@ -58,19 +58,6 @@ esp-radio = { version = "1.0.0-beta.1", features = [
     "unstable",
     "wifi",
 ] }
-smoltcp = { version = "0.14.0", default-features = false, features = [
-    "defmt",
-    "medium-ethernet",
-    "multicast",
-    "proto-dhcpv4",
-    "proto-dns",
-    "proto-ipv4",
-    "socket-dns",
-    "socket-icmp",
-    "socket-raw",
-    "socket-tcp",
-    "socket-udp",
-] }
 leasehund = "0.8"
 
 critical-section = "1.2.0"

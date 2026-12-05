@@ -1,0 +1,19 @@
+[package]
+name = "gui"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+embedded-layout = "0.4.2"
+embedded-graphics = { version = "0.8.1", default-features = false }
+embedded-text = { version = "0.7.3", default-features = false }
+framebuffer = { path = "../framebuffer" }
+heapless = "0.8.0"
+qrcodegen-no-heap = "1.8.1"
+rss-parser = { path = "../rss-parser" }
+weather-parser = { path = "../weather-parser" }
+
+[dev-dependencies]
+crossterm = "0.29"
+critical-section = { version = "1.2", features = ["std"] }
+futures = "0.3"

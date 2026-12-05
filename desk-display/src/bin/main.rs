@@ -8,17 +8,20 @@
 #![deny(clippy::large_stack_frames)]
 
 use defmt::info;
-use desk_display::wifi::wifi_start_task;
+use desk_display::{
+    app::{self, events::ButtonId, state::AppState},
+    input::buttons,
+    network::start_network,
+};
 use embassy_executor::Spawner;
-use embassy_time::{Duration, Timer};
 use esp_hal::clock::CpuClock;
+use esp_hal::gpio::{Input, InputConfig, Pull};
 use esp_hal::timer::timg::TimerGroup;
 use panic_rtt_target as _;
 
 extern crate alloc;
 
-// This creates a default app-descriptor required by the esp-idf bootloader.
-// For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
+// Required by the esp-idf bootloader for the app image.
 esp_bootloader_esp_idf::esp_app_desc!();
 
 #[allow(
@@ -49,10 +52,27 @@ async fn main(spawner: Spawner) -> ! {
 
     info!("Embassy initialized!");
 
-    spawner.spawn(wifi_start_task(spawner, peripherals.WIFI).unwrap());
+    let mut app_state = AppState::new();
+    let button_config = InputConfig::default().with_pull(Pull::Up);
+    buttons::start(
+        spawner,
+        [
+            (
+                Input::new(peripherals.GPIO20, button_config),
+                ButtonId::First,
+            ),
+            (
+                Input::new(peripherals.GPIO21, button_config),
+                ButtonId::Second,
+            ),
+            (
+                Input::new(peripherals.GPIO10, button_config),
+                ButtonId::Third,
+            ),
+        ],
+    );
 
-    loop {
-        Timer::after(Duration::from_secs(1)).await;
-    }
-    // for inspiration have a look at the examples at https://github.com/esp-rs/esp-hal/tree/esp-hal-v1.2.2/examples
+    spawner.spawn(start_network(spawner, peripherals.WIFI).unwrap());
+
+    app::run(&mut app_state).await
 }

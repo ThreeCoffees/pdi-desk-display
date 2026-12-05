@@ -27,3 +27,4 @@ target/
 
 # Don't pass the .env secrets file
 .env
+/web/out/

@@ -10,7 +10,7 @@ use crate::settings::{rss::RssSettings, wifi::WifiSettings};
 
 mod handlers;
 
-const CONFIG_HTML: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/web/config.html"));
+const CONFIG_HTML: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/web/out/config.html"));
 
 pub(super) struct RouteContext {
     wifi_settings: WifiSettings,

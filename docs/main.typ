@@ -82,10 +82,27 @@ Osiągnięte zostały #todo([x `out of` 7]) z zamierzonych celów.
 
 == Istniejące rozwiązania
 
-#todo[]
+Wyświetlacze biurkowe/naścienne są częstymi projektami zarówno hobbyistów, jak i firm. #todo[okropne zdanie] Chcielibyśmy przytoczyć dwa przykładowe produkty, które zasługują na szczególną uwagę ze względu na popularność lub podobieństwo w założeniach, realizacji i zastosowanej technologii.
 
-- https://trmnl.com/
-- https://wiki.seeedstudio.com/xiao_075inch_epaper_panel/
+Urządzenia firmy TRMNL (https://trmnl.com) oferują bogaty i złożony ekosystem aplikacji dla swoich wyświetlaczy e-papierowych. Repozytorium wtyczek pozwala użytkownikom w prosty sposób rozszerzyć funkcjonalność swojego panelu sterowania i dostosować produkt pod ich potrzeby. Repozytorium TRMNL jest otwarte i z ekosystemu mogą korzystać inne urządzenia. 
+
+#todo[
+#figure([zdj],
+  caption: [Zdjęcie promocyjne TRMNL]
+)
+]
+
+Innym produktem bardzo zbliżonym do naszego jest wyświetlacz xiao firmy Seeed Studio. Również korzysta z wyświetlacza e-papierowego, oraz sterowany jest mikrokontrolerem ESP32 w modelu ESP32C3U. Seeed Studio oferuje bogaty wachlarz funkcjonalności dzięki kompatybilności z TRMNL oraz Home Assistant, frameworkiem do sterowania systemami IoT typu _smart home_.
+
+#todo[- https://wiki.seeedstudio.com/xiao_075inch_epaper_panel/]
+
+#todo[
+#figure([zdj],
+  caption: [Zdjęcie promocyjne panelu e-papierowego Seeed Studio]
+)
+]
+
+Nasz projekt ma oferować jakościowo podobną funkcjonalność co wyżej wymienione, ale na zdecydowanie mniejszą skalę. Nie planujemy kompatybilności z zewnętrznymi ekosystemami poza kanałami wiadomości z sieci Internet i API pogodowym, i nie planujemy interfejsu dostosowywania funkcjonalności skierowanego do użytkowników nietechnicznych. Urządzenie nie będzie służyć ogólnemu przeznaczeniu.
 
 == Mikrokontrolery
 
@@ -119,6 +136,12 @@ Elektroforeza polega na tym, że pod wpływem różnych napięć pomiędzy elekt
 
 == Płytka prototypowa
 
+W celu zamontowania mikrokontrolera, układów sterowania nim oraz wyświetlacza potrzebna była płytka prototypowa typu breadboard oraz kompatybilne przewody prototypowe.
+
+Za układ sterowania służy para przycisków wbudowanych w mikrokontroler (przyciski RESET oraz jeden przycisk programowalny) oraz trzy zewnętrzne przyciski nawigowania po interfejsie wyświetlacza.
+
+Ze względu na niską cenę i dużą wytrzymałość, wybrane zostały przyciski bistabilne #todo[o nazwie nazwa przycisku], których bistabilność zignorowano programowo. Obsługuje się je jak zwykłe przyciski.
+
 #todo[
 #figure([], 
   caption: [Schemat układu elektronicznego przedmiotu projektu]
@@ -149,9 +172,14 @@ Urządzenie łączy się bezprzewodowo na dwa sposoby. Pierwszy stanowi fazę ko
 
 Przed konfiguracją płytka nie jest jeszcze połączona z żadną zewnętrzną siecią. Interfejs fizyczny urządzenia nie jest wyposażony w klawiaturę, więc wpisanie doń ustawień bezpośrednio nie jest wykonalne w prosty do użytkowania sposób. Rozsądnym wymaganiem jest to, aby konfiguracja powinna odbywać się za pomocą klawiatury. Rozważone zostały następujące rozwiązania:
 
-- Protokół *TELNET* #todo([jest do niczego i do bani ale za to jest prosty i do bani])
-- Bluetooth. #todo([])
+#todo[]
+- USB 
+
+- Bluetooth 
+
 - Do konfiguracji został wybrany *Access Point (AP) WiFi*. Wybór mikrokontrolera był podyktowany m.in. właśnie możliwością eksponowania własnej sieci WiFi. Ponadto upraszcza architekturę projektu, ponieważ połączenie jako klient WiFi jest również wymaganiem już po zakończonej konfiguracji. 
+
+Do połączenia na warstwie aplikacji rozważyliśmy dwa protokoły. TELNET rozpatrzony został pod kątem prostoty w założeniach. Pokrywa prostą potrzebę bezprzewodowego sterowania jako abstrakcyjna implementacja dalekopisu, jednak _poprawne_ skonfigurowanie TELNET-u jest trudne i nieoczywiste, zwłaszcza w kontraście do zastosowanego protokołu HTTP. HTTP jest co prawda bardziej rozbudowany, ale jest powszechniej stosowany i jest dostępny w szerokim wachlarzu bibliotek. Wiedza instytucjonalna związana z HTTP jest ogromna ze względu na powszechność stosowania w wielu zastosowaniach sieciowych, innych niż symulowanie dalekopisu, przede wszystkim w całej infrastrukturze Internetowej. Ponadto konieczność połączenia z siecią WWW i tak wymaga ustawienia klienta HTTP, więc użycie tej samej technologii również jako serwer upraszcza architekturę rozwiązania, pomimo związanego narzutu. 
 
 Płytka działa jako AP o znanym SSID (`desk_display`) oraz haśle. Użytkownik konfiguruje płytkę używając dowolnego urządzenia wyposażonego w przeglądarkę internetową i możliwość połączenia z WiFi. Po połączeniu urządzenie konfigurujące jest w sieci lokalnej mikrokontrolera. Mikrokontroler ma w niej przypisany na stałe znany adres IP `192.168.2.1`. Na standardowym porcie protokołu HTTP (HyperText Transfer Protocol) o numerze `80` serwuje stronę konfiguracyjną. Zrzut ekranu przeglądarki na stronie konfiguracyjnej znajduje się poniżej (@config-screenshot).
 
@@ -169,13 +197,15 @@ W formularzach HTML znajdujących się na stronie można skonfigurować następu
 
 Wypełnione formularze są wysyłane metodą POST protokołu HTTP na mikrokontroler, który w rezultacie aktualizuje swoją konfigurację. Użytkownik może zweryfikować poprawność konfiguracji. Połączenie z WiFi można sprawdzić przyciskiem "Test board's Internet connection". Pozyskiwanie kanałów RSS można sprawdzić #todo([w inny sposób]).
 
-Strona konfiguracyjna jest zbudowana w technologii Webowej z użyciem języków HTML, CSS oraz JavaScript. #todo([])
+Strona konfiguracyjna jest zbudowana w technologii Webowej z użyciem języków HTML, CSS oraz JavaScript. Zw względu na ograniczenia środowiska wbudowanego, cała strona jest oprogramowana w jednym pliku - arkusze CSS oraz skrypty JavaScript powinny być umieszczone jako znaczniki wewnątrz pliku HTML verbatim, a nie jako odnośniki do osobnych plików - w systemie nie ma bowiem z założenia dostępnego systemu plików. Zdecydowanie prostszym rozwiązaniem jest włożyć całą treść do przesłania w jeden bufor znaków, niż rozbijać go na części. Stworzenie odwzorowania ścieżki URL do bufora niebędącego plikiem jest zbędne, jeśli można wysłać wszystkie zasoby jednym zapytaniem na standardowy port HTTP, bez koniecznośći dociągania zasobów. To rozwiązanie pogarsza utrzymywalność kodu źródłowego - konieczne staje się manualne utrzymywanie zgodności arkuszy stylów oraz skryptów pomiędzy plikami stron - jednak w obecnej implementacji strona jest jedna, i nie ma potrzeby dodawania kolejnych. Jeżeli potrzeba by mimo wszystko zaistniała, istnieje możliwość automatycznego uzupełniania zawartości plików HTML po stronie dewelopera, na etapie kompilacji, przed wgraniem obrazu programu na pamięć flash mikrokontrolera.
+
+Głównym zadaniem skryptów JS jest walidacja pól formularzy i zablokowanie możliwości wywołania endpointów płytki w momencie, gdy dane nie są prawidłowe. Walidacja po stronie klienta nie jest autorytatywna i jej obecność nie oznacza, że program mikrokontrolera może zachować się nieprzewidywalnie po otrzymaniu niezwalidowanych danych - mechanizmy języka Rust zapewniają niemalże pewność poprawności implementacji. Walidacja po stronie klienta służy wyłącznie zaoszczędzeniu ograniczonych zasobów mikrokontrolera i cennego czasu z życia użytkownika. Najprostsze przypadki niepoprawnych danych można niskim kosztem i niskim opóźnieniem odfiltrować na maszynie konfigurującej, co zapewnia szybką odpowiedź systemu.
 
 ==== Hasło po HTTP?
 
-W formularzu znajduje się pole hasła do routera sieci WiFi. Od razu nasuwa się obawa o  naruszenie zasad bezpieczeństwa przez przesyłanie hasła bo nieszyfrowanym połączeniu HTTP. Mimo to problem nie został uznany za poważny.
+W formularzu znajduje się pole hasła do routera sieci WiFi. Od razu nasuwa się obawa o naruszenie zasad bezpieczeństwa przez przesyłanie hasła bo nieszyfrowanym połączeniu HTTP. Związane ryzyko uznaliśmy za nieznaczne.
 
-Po pierwsze powierzchnia potencjalnego ataku jest bardzo mała. Połączenie odbywa się w sieci lokalnej płytki, która obsługuje połączenie z jednym klientem jednocześnie #todo[\@source], co eliminuje możliwość podsłuchiwania typu MitM (Man in the Middle). Po drugie, szyfrowanie WPA2 sieci WiFi jest zupełnie wystarczającym zabezpieczeniem dla niewielkiej objętości ruchu sieciowego w fazie konfiguracji.
+Po pierwsze powierzchnia potencjalnego ataku jest bardzo mała. Połączenie odbywa się w sieci lokalnej płytki, która obsługuje połączenie z jednym klientem jednocześnie #todo[\@source], co zmniejsza liczbę potencjalnie złośliwych urządzeń w sieci. Po drugie, szyfrowanie WPA2 sieci WiFi jest zupełnie wystarczającym zabezpieczeniem dla niewielkiej objętości ruchu sieciowego w fazie konfiguracji.
 
 Ostatecznie i tak inne wymagania projektowe narzuciły stosowanie szyfrowania HTTPS, jednak decyzja ta nie była nijak podyktowana obawami o poufność przesyłanych danych. Połączenie konfiguracyjne odbywa się po HTTP, a narzut związany z szyfrowaniem jest przeznaczony wyłącznie dla połączeń zewnętrznych.
 
@@ -185,9 +215,19 @@ Ostatecznie i tak inne wymagania projektowe narzuciły stosowanie szyfrowania HT
 
 === DHCP
 
-Połączenie z płytką na tym etapie jest możliwe, ale niewygodne - zwłaszcza z komputera z systemem Windows. Problemem jest brak adresu IP przypisanego do komputera w sieci płytki. Przez pewien czas, podczas rozwoju projektu, sposobem radzenia sobie z tym problemem było manualne przypisanie stałego adresu na komputerze. To rozwiązanie było akceptowalne na komputerze deweloperskim z Linuxem, na którym można łatwo ustawić osobny adres statyczny dla każdej sieci - jednak Windows wymagał każdorazowego wejścia do głęboko zagnieżdżonego menu ustawień, zarówno przy łączeniu się z siecią lokalną płytki, jak i z routerem sieci Internet - żeby _wyłączyć_ adresowanie statyczne. Ten proces uprzykrzał proces rozwoju oprogramowania i nie był akceptowalnym stanem funkcjonalności, więc zaimplementowano na płytce serwer DHCP, automatycznie przypisujący adres IP do klientów AP.
+Połączenie z płytką na tym etapie jest możliwe, ale niewygodne - zwłaszcza z komputera z systemem Windows. Problemem jest brak adresu IP przypisanego do komputera w sieci płytki. Przez pewien czas, podczas rozwoju projektu, sposobem radzenia sobie z tym problemem było manualne przypisanie stałego adresu na komputerze. To rozwiązanie było akceptowalne na komputerze deweloperskim z Linuxem, na którym można łatwo ustawić osobny adres statyczny dla każdej sieci - jednak Windows wymagał każdorazowego wejścia do głęboko zagnieżdżonego menu ustawień, zarówno przy łączeniu się z siecią lokalną płytki, jak i z routerem sieci Internet - żeby _wyłączyć_ adresowanie statyczne. Ten proces uprzykrzał proces rozwoju oprogramowania i nie był akceptowalnym stanem funkcjonalności, więc zaimplementowano na płytce serwer DHCP automatycznie przypisujący adres IPv4 do klientów sieci lokalnej. Wszystkie adresy leżą w podsieci lokalnej 192.168.1 o masce 24-bitowej. @tabela-podsieci zawiera wykaz adresów sieci. Do rezolucji adresów sieci Internet używamy usługi Google public DNS z adresu `8.8.8.8`.
 
-#todo([Jak skonfigurowano DHCP? Jaka jest przestrzeń adresowa dla klienta?])
+#figure(
+  table(
+    columns: 2,
+    [Adres/przedział adresów IPv4], [Przeznaczenie],
+    [192.168.2.1], [AP WiFi],
+    [192.168.2.1], [Brama],
+    [192.168.2.100- 192.168.2.200], [Pula adresów klientów WiFi],
+    [8.8.8.8], [Serwer DNS (Google public DNS)],
+  ),
+  caption: [Przestrzeń adresowa sieci lokalnej punktu dostępowego płytki]
+)<tabela-podsieci>
 
 === TLS
 
@@ -207,7 +247,8 @@ Przykładowy kanał RSS znajduje się w załączniku #todo[\@rss-hacker-news] wp
 
 === API pogodowe
 
-Zamysłem projektu była możliwość wyświetlania prognozy pogody w postaci meteogramu. Meteogram to sposób prezentacji danych pogodowych na wykresie lub arkuszu złożonym z kilku wykresów. Wydruk przykładowego meteogramu z serwisu Meteo ICM Uniwersytetu Warszawskiego znajduje się poniżej na @przykładowy-meteogram[Rysunku]. Na wykresie meteogramu oś pozioma stanowi wymiar czasu, a w osi pionowej zamieszczane są wielkości analogiczne do prognozowanych atrybutów pogody. Konwencjonalnie na wykresach linią ciągłą reprezentowana jest temperatura powietrza, a słupkami pionowymi prognozowane opady. 
+Zamysłem projektu była możliwość wyświetlania prognozy pogody w postaci meteogramu. Meteogram to sposób prezentacji danych pogodowych na wykresie lub arkuszu złożonym z kilku wykresów. Wydruk przykładowego meteogramu z serwisu Meteo ICM Uniwersytetu Warszawskiego znajduje się poniżej na @przykładowy-meteogram[Rysunku]. Na wykresie meteogramu oś pozioma stanowi wymiar czasu, a w osi pionowej zamieszczane są wielkości analogiczne do prognozowanych atrybutów pogody. Konwencjonalnie na wykresach linią ciągłą reprezentowana jest temperatura powietrza, a słupkami pionowymi prognozowane opady.
+
 #todo([TEN METEOGRAM NIE PROGNOZUJE OPADÓW LOL]) 
 #todo([Czy nie lepiej będzie dać meteogram jako załącznik?])
 
@@ -221,14 +262,17 @@ Meteo ICM zezwala na nieodpłatne korzystanie z meteogramów w systemach z mały
   caption: [Przykładowy meteogram pozyskany z serwisu Meteo ICM] 
 )<przykładowy-meteogram>
 
-Potrzebne było znalezienie innego API pogodowego, preferowalnie darmowego i oferującego meteogramy. #todo([])
+Potrzebne było znalezienie innego API pogodowego, preferowalnie darmowego i oferującego meteogramy. Po wstępnym przeglądzie dostępnych rozwiązań odnaleźliśmy serwis utworzony hobbyistycznie, #todo[https://brolly.sh], na którym prognozę pogody dla wybranej lokalizacji geograficznej można wyświetlić w postaci tekstowej o niewielkiej szerokości. Wykres meteogramu jest tam prezentowany jako macierz znaków ASCII, co było obiecującym zamiennikiem meteogramów Meteo ICM. Niestety jednak prezentacja dla człowieka odbiega od prezentacji na poziomie maszynowym - macierz znaków ASCII to artefakt widoku strony HTML, widoczny tylko w przeglądarce internetowej. Odtworzenie macierzy znaków wymagałoby parsowania pliku HTML i symulowania arkusza stylów CSS. Zdecydowanie łatwiej było skonstruować własny meteogram z danych źródłowych.
 
+Za dane źródłowe posłużyło nam API OpenMeteo (to samo, z którego dane pobiera #todo[https://brolly.sh]). OpenMeteo oferuje darmową usługę prognozy pogody dla danej lokalizacji w postaci API REST-owego odpowiadającego w notacji obiektowej JSON. #todo[#chapter-author(leon)]
 
-= Osiągnięte rezultaty #chapter-author[#adam, #todo[#leon]]
-== Konfiguracja
-== Użycie
+// = Osiągnięte rezultaty #chapter-author[#adam, #todo[#leon]]
 
-#todo[To jest dobre miejsce na Perypetie Pewnego Monitora.]
+// == Konfiguracja
+
+// == Użycie
+
+// #todo[To jest dobre miejsce na Perypetie Pewnego Monitora.]
 
 = Architektura rozwiązania #chapter-author([#todo[Ktokolwiek]])
 

@@ -58,7 +58,7 @@ async fn main(spawner: Spawner) -> ! {
         spawner,
         [
             (
-                Input::new(peripherals.GPIO0, button_config),
+                Input::new(peripherals.GPIO20, button_config),
                 ButtonId::First,
             ),
             (

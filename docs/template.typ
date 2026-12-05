@@ -142,7 +142,15 @@
   )
 
   set text(font: font, size: font-size, lang: lang, hyphenate: true)
-  set par(justify: true, leading: leading, spacing: 1.2em)
+  set par(
+    justify: true, 
+    leading: leading, 
+    spacing: 1.2em, 
+    first-line-indent: (
+      amount: 1.2em,
+      all: true,
+    ),
+  )
 
   // --- nagłówki: 1. / 1.1. / 1.1.1. ---
   set heading(numbering: (..n) => n.pos().map(str).join(".") + ".")

@@ -1,5 +1,3 @@
-//! Allocation-free renderer for the application's hourly weather forecast.
-
 use core::{convert::TryFrom, fmt::Write as _};
 
 use embedded_graphics::{
@@ -109,9 +107,11 @@ impl<'a> Meteogram<'a> {
             display_range(&self.snapshot.temperature_celsius, false);
         draw_scale_labels(
             target,
-            width,
-            temperature_top,
-            temperature_bottom,
+            ScaleLabelLayout {
+                width,
+                top: temperature_top,
+                bottom: temperature_bottom,
+            },
             &five_scale_values(temperature_min, temperature_max),
             1,
             &point,
@@ -132,13 +132,15 @@ impl<'a> Meteogram<'a> {
         draw_trace(target, &temperature_points)?;
         draw_hour_axis(
             target,
-            chart_left,
-            chart_right,
-            chart_width,
-            temperature_bottom,
-            scale_y(1.0),
-            scale_y(3.0),
-            scale_y(6.0),
+            HourAxisLayout {
+                chart_left,
+                chart_right,
+                chart_width,
+                graph_bottom: temperature_bottom,
+                line_offset: scale_y(1.0),
+                tick_half_height: scale_y(3.0),
+                label_offset: scale_y(6.0),
+            },
             start_hour,
             &point,
             text_style,
@@ -166,9 +168,11 @@ impl<'a> Meteogram<'a> {
         )?;
         draw_scale_labels(
             target,
-            width,
-            probability_top,
-            probability_bottom,
+            ScaleLabelLayout {
+                width,
+                top: probability_top,
+                bottom: probability_bottom,
+            },
             &[100.0, 50.0, 0.0],
             0,
             &point,
@@ -178,21 +182,25 @@ impl<'a> Meteogram<'a> {
             target,
             &self.snapshot.precipitation_probability_percent,
             100.0,
-            chart_left,
-            chart_width,
-            probability_top,
-            probability_bottom,
+            BarLayout {
+                chart_left,
+                chart_width,
+                chart_top: probability_top,
+                chart_bottom: probability_bottom,
+            },
             &point,
         )?;
         draw_hour_axis(
             target,
-            chart_left,
-            chart_right,
-            chart_width,
-            probability_bottom,
-            scale_y(1.0),
-            scale_y(3.0),
-            scale_y(6.0),
+            HourAxisLayout {
+                chart_left,
+                chart_right,
+                chart_width,
+                graph_bottom: probability_bottom,
+                line_offset: scale_y(1.0),
+                tick_half_height: scale_y(3.0),
+                label_offset: scale_y(6.0),
+            },
             start_hour,
             &point,
             text_style,
@@ -215,9 +223,11 @@ impl<'a> Meteogram<'a> {
         let amount_max = finite_range(&self.snapshot.precipitation_mm).1.max(1.0);
         draw_scale_labels(
             target,
-            width,
-            amount_top,
-            amount_bottom,
+            ScaleLabelLayout {
+                width,
+                top: amount_top,
+                bottom: amount_bottom,
+            },
             &[amount_max, amount_max / 2.0, 0.0],
             1,
             &point,
@@ -227,21 +237,25 @@ impl<'a> Meteogram<'a> {
             target,
             &self.snapshot.precipitation_mm,
             amount_max,
-            chart_left,
-            chart_width,
-            amount_top,
-            amount_bottom,
+            BarLayout {
+                chart_left,
+                chart_width,
+                chart_top: amount_top,
+                chart_bottom: amount_bottom,
+            },
             &point,
         )?;
         draw_hour_axis(
             target,
-            chart_left,
-            chart_right,
-            chart_width,
-            amount_bottom,
-            scale_y(1.0),
-            scale_y(3.0),
-            scale_y(6.0),
+            HourAxisLayout {
+                chart_left,
+                chart_right,
+                chart_width,
+                graph_bottom: amount_bottom,
+                line_offset: scale_y(1.0),
+                tick_half_height: scale_y(3.0),
+                label_offset: scale_y(6.0),
+            },
             start_hour,
             &point,
             text_style,
@@ -264,9 +278,11 @@ impl<'a> Meteogram<'a> {
         let (wind_min, wind_max) = display_range(&self.snapshot.wind_speed_kmh, true);
         draw_scale_labels(
             target,
-            width,
-            wind_top,
-            wind_bottom,
+            ScaleLabelLayout {
+                width,
+                top: wind_top,
+                bottom: wind_bottom,
+            },
             &five_scale_values(wind_min, wind_max),
             0,
             &point,
@@ -287,13 +303,15 @@ impl<'a> Meteogram<'a> {
         draw_trace(target, &wind_points)?;
         draw_hour_axis(
             target,
-            chart_left,
-            chart_right,
-            chart_width,
-            wind_bottom,
-            scale_y(1.0),
-            scale_y(3.0),
-            scale_y(6.0),
+            HourAxisLayout {
+                chart_left,
+                chart_right,
+                chart_width,
+                graph_bottom: wind_bottom,
+                line_offset: scale_y(1.0),
+                tick_half_height: scale_y(3.0),
+                label_offset: scale_y(6.0),
+            },
             start_hour,
             &point,
             text_style,
@@ -316,11 +334,32 @@ where
     Ok(())
 }
 
-fn draw_scale_labels<T, F>(
-    target: &mut T,
+struct ScaleLabelLayout {
     width: u32,
     top: u32,
     bottom: u32,
+}
+
+struct HourAxisLayout {
+    chart_left: u32,
+    chart_right: u32,
+    chart_width: u32,
+    graph_bottom: u32,
+    line_offset: u32,
+    tick_half_height: u32,
+    label_offset: u32,
+}
+
+struct BarLayout {
+    chart_left: u32,
+    chart_width: u32,
+    chart_top: u32,
+    chart_bottom: u32,
+}
+
+fn draw_scale_labels<T, F>(
+    target: &mut T,
+    layout: ScaleLabelLayout,
     values: &[f32],
     decimal_places: usize,
     point: &F,
@@ -333,16 +372,19 @@ where
     let intervals = values.len().saturating_sub(1) as u32;
     for (index, value) in values.iter().copied().enumerate() {
         let y = if intervals == 0 {
-            top
+            layout.top
         } else {
-            let offset = (bottom - top) * index as u32 + intervals / 2;
-            top + offset / intervals
+            let offset = (layout.bottom - layout.top) * index as u32 + intervals / 2;
+            layout.top + offset / intervals
         };
         let label = ScaleLabel::new(value, decimal_places);
         draw_text(
             target,
             label.as_str(),
-            point(scale_label_x(width, label.as_str()), y.saturating_sub(5)),
+            point(
+                scale_label_x(layout.width, label.as_str()),
+                y.saturating_sub(5),
+            ),
             style,
         )?;
     }
@@ -351,13 +393,7 @@ where
 
 fn draw_hour_axis<T, F>(
     target: &mut T,
-    chart_left: u32,
-    chart_right: u32,
-    chart_width: u32,
-    graph_bottom: u32,
-    line_offset: u32,
-    tick_half_height: u32,
-    label_offset: u32,
+    layout: HourAxisLayout,
     start_hour: u8,
     point: &F,
     style: MonoTextStyle<'_, BinaryColor>,
@@ -366,19 +402,19 @@ where
     T: DrawTarget<Color = BinaryColor>,
     F: Fn(u32, u32) -> Point,
 {
-    let time_line_y = graph_bottom.saturating_add(line_offset);
+    let time_line_y = layout.graph_bottom.saturating_add(layout.line_offset);
     Line::new(
-        point(chart_left, time_line_y),
-        point(chart_right, time_line_y),
+        point(layout.chart_left, time_line_y),
+        point(layout.chart_right, time_line_y),
     )
     .into_styled(PrimitiveStyle::with_stroke(BinaryColor::On, 1))
     .draw(target)?;
     for boundary in 0..=MAX_FORECAST_HOURS {
         let label = hour_label(start_hour, boundary);
-        let center = hour_boundary_x(boundary, chart_left, chart_width);
+        let center = hour_boundary_x(boundary, layout.chart_left, layout.chart_width);
         Line::new(
-            point(center, time_line_y.saturating_sub(tick_half_height)),
-            point(center, time_line_y.saturating_add(tick_half_height)),
+            point(center, time_line_y.saturating_sub(layout.tick_half_height)),
+            point(center, time_line_y.saturating_add(layout.tick_half_height)),
         )
         .into_styled(PrimitiveStyle::with_stroke(BinaryColor::On, 1))
         .draw(target)?;
@@ -387,7 +423,10 @@ where
         draw_text(
             target,
             label,
-            point(label_x, graph_bottom.saturating_add(label_offset)),
+            point(
+                label_x,
+                layout.graph_bottom.saturating_add(layout.label_offset),
+            ),
             style,
         )?;
     }
@@ -498,17 +537,14 @@ fn draw_bars<T, F>(
     target: &mut T,
     values: &[impl Into<f32> + Copy; MAX_FORECAST_HOURS],
     maximum: f32,
-    chart_left: u32,
-    chart_width: u32,
-    chart_top: u32,
-    chart_bottom: u32,
+    layout: BarLayout,
     point: &F,
 ) -> Result<(), T::Error>
 where
     T: DrawTarget<Color = BinaryColor>,
     F: Fn(u32, u32) -> Point,
 {
-    let spacing = chart_width as f32 / MAX_FORECAST_HOURS as f32;
+    let spacing = layout.chart_width as f32 / MAX_FORECAST_HOURS as f32;
     let bar_width = round_to_u32(spacing * 0.55).max(1);
     for (hour, value) in values.iter().copied().enumerate() {
         let value = value.into();
@@ -517,15 +553,15 @@ where
         } else {
             0.0
         };
-        let bar_height = round_to_u32((chart_bottom - chart_top) as f32 * fraction);
+        let bar_height = round_to_u32((layout.chart_bottom - layout.chart_top) as f32 * fraction);
         if bar_height == 0 {
             continue;
         }
-        let center = hour_x(hour, chart_left, chart_width);
+        let center = hour_x(hour, layout.chart_left, layout.chart_width);
         Rectangle::new(
             point(
                 center.saturating_sub(bar_width / 2),
-                chart_bottom.saturating_sub(bar_height),
+                layout.chart_bottom.saturating_sub(bar_height),
             ),
             Size::new(bar_width, bar_height),
         )

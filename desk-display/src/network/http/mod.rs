@@ -60,7 +60,7 @@ where
         }
 
         ("GET", "/display") => {
-            handlers::handle_display_get(socket, &context.display).await?;
+            handlers::handle_display_get(socket, context.display).await?;
         }
 
         ("POST", "/save-wifi") => {

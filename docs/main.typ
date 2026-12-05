@@ -276,6 +276,14 @@ Za dane źródłowe posłużyło nam API OpenMeteo (to samo, z którego dane pob
 
 = Architektura rozwiązania #chapter-author([#todo[Ktokolwiek]])
 
+== Prognoza pogody
+
+== Wiadomości RSS
+
+=== Pobieranie plików RSS
+
+=== Parsowanie wiadomości
+
 == Interfejs użytkownika
 Jednym z najważniejszych założeń tego projektu było udostępnienie prostego, czytelnego oraz wymagającego minimalnej interakcji interfejsu dla użytkownika. Drugim istotnym wymogiem były ograniczenia związane z cechami wyświetlaczy e-papierowych, czyli ograniczona pula kolorów (tylko czarny i biały) oraz długi czas odświeżania, który nie pozwala na płynne animacje.
 
@@ -350,6 +358,12 @@ Końcową wersję meteogramu zawierającą informacje o temperaturze, opadach or
 == Wyświetlacz e-papierowy #chapter-author([#todo[#leon]])
 
 == Bufor ekranu
+Najważniejszymi ograniczeniami towarzyszącymi nam przy implementacji bufora ekranu była ilość dostępnej pamięci RAM. Wykorzystana przez nas płytka posiada zaledwie około 400 KB, co jest znaczącym ograniczeniem szczególnie przy tego typu buforach. Przy zastosowaniu kodowania jeden bit na piksel, odpowiadającego kodowaniu oczekiwanemu przez wyświetlacz e-papierowy, rozmiar jednego takiego bufora dla wyświetlacza 800 x 480 pikseli wynosił 48 KB. Jeden bufor stanowi więc 12% całej dostępnej pamięci RAM. Dodatkowo, wyświetlacz e-papierowy wymaga dostarczenia dwóch wersji tego bufora: nową oraz poprzednio wyświetlaną. Minimalne wymagane zużycie pamięci łącznie wynosi 96 KB, czyli 24% całej dostępnej pamięci płytki. Z tego względu absolutnie niedozwolone jest przechowywanie dodatkowych kopii tego bufora. Wszystkie elementy rozwiązania muszą operować na tym samym obszarze pamięci.
+
+
+#todo[Blokady]
+
+#todo[Implementacja draw target]
 
 == Podgląd wyświetlacza urządzenia
 Podczas pracy jednym z kluczowych elementów okazało się umożliwienie podglądu wyświetlacza urządzenia. Dodanie takiej możliwości było niezbędne zarówno w celu przyspieszenia pracy jak i udostępnienia niezbędnych do rozwiązywania problemów z wyświetlaczem informacji na temat jego stanu. Dzięki możliwości podejrzenia oczekiwanego wyglądu wyświetlacza możliwe stało się odseparowanie problemów z zachowaniem samego wyświetlacza e-papierowego od zachowania biblioteki odpowiedzialnej za przygotowywanie bufora ekranu.
